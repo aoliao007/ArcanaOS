@@ -47,3 +47,13 @@ CONFIG_ESP_WIFI_IRAM_OPT=n
 CONFIG_ESP_WIFI_RX_IRAM_OPT=n
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 CONFIG_HTTPD_MAX_URI_LEN=1024
+
+# ---- ArcanaOS ----
+# 新版本首次启动后要自检通过才标记有效，否则下次重启自动回到旧版本。
+# A new image must pass its boot check before it is marked valid; otherwise the next reset rolls back.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# 崩溃时把核心转储写进 coredump 分区，下次开机再导出到 TF 卡。
+# On a crash, write a core dump to the coredump partition for export to the TF card on the next boot.
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y

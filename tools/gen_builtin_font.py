@@ -18,6 +18,7 @@ SCAN_DIRS = [
     ROOT / "main/book",
     ROOT / "main/factory",
     ROOT / "main/assets",
+    ROOT / "main/arcana",
     ROOT / "main/app_main.c",
     ROOT / "main/display.c",
     ROOT / "main/sleep.c",

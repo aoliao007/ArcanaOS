@@ -1,7 +1,18 @@
 # 版本变更 / Changelog
 
-按日期和作者简述对用户可见的功能变化；详细实现历史见 Git。使用方法见 [README](../README.zh-CN.md)。
+按日期和作者简述对用户可见的功能变化；详细实现历史见 Git。使用方法见 [README](../README.md)。
 User-visible changes by date and author; Git retains implementation history. See [README](../README.md) for usage.
+
+## ArcanaOS 0.1.0-dev（2026-12-05）
+
+- 开机后先进入「秘典书房」首页：电量百分比、上次读的书与进度，点卡片直接回到上次读到的位置；书架、传书、设置一键直达。
+  Boot lands on the new "Arcana study" home: battery percent, the last book and its progress; tapping the card resumes reading. Shelf, transfer and settings are one tap away.
+- 全新的「神秘树叶 · 古典魔法」开机画面和锁屏画面。
+  New "mystic leaf" boot and lock screens.
+- 分区表改为 A/B 双应用分区：新版本首次启动成功才生效，失败自动回滚到旧版本；崩溃时保存核心转储。**从官方固件或其他系统换过来需要完整刷写一次。**
+  A/B app partitions: a new image only sticks after a successful first boot, otherwise it rolls back; crashes keep a core dump. **Switching from another firmware needs one full flash.**
+- 菜单顺序调整为书房、书架、传书、字体、睡眠在前，硬件演示页在后。
+  Menu reordered: home, shelf, transfer, fonts and sleep first; hardware demo pages after.
 
 ## 2026-10-09
 

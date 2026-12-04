@@ -17,6 +17,7 @@ set(main_requires
     esp_driver_gpio
     esp_driver_usb_serial_jtag
     esp_app_format
+    app_update
 )
 idf_component_register(
     SRCS
@@ -58,10 +59,14 @@ idf_component_register(
         "apps/app_selftest.c"
         "apps/app_key.c"
         "font/ttf_font.c"
+        "arcana/arcana_ui.c"
+        "arcana/arcana_home_view.c"
+        "arcana/arcana_home.c"
+        "arcana/arcana_boot.c"
         "factory/pmu_selftest.c"
         "factory/vcom_setup.c"
     REQUIRES ${main_requires}
-    INCLUDE_DIRS "." "app" "apps" "font" "ui" "factory" "book"
+    INCLUDE_DIRS "." "app" "apps" "font" "ui" "factory" "book" "arcana"
     EMBED_FILES
         "assets/lock_4bpp.bin"
         "assets/loading_4bpp.bin"

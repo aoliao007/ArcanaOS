@@ -13,6 +13,7 @@
 
 #include "app_loop.h"
 #include "app_registry.h"
+#include "arcana_boot.h"
 #include "display.h"
 #include "epd_highlevel.h"
 #include "epdiy.h"
@@ -96,6 +97,10 @@ void app_main(void) {
     if (hw.pmu_ready && !vcom_ok) {
         vcom_setup_run(&hl, framebuffer, hw.touch);
     }
+
+    // 屏幕和触摸都起来了，才算这个版本健康，取消回滚。
+    // Display and touch are up: this image is healthy, cancel rollback.
+    arcana_boot_mark_healthy();
 
     app_loop_run(&(app_loop_config_t){
         .hl = &hl,

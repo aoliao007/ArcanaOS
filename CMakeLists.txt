@@ -5,7 +5,9 @@ cmake_minimum_required(VERSION 3.22)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # "Trim" the build. Include the minimal set of components, main, and anything it depends on.
 idf_build_set_property(MINIMAL_BUILD ON)
-project(Read_Pico)
+# ArcanaOS 版本号，写进应用描述，OTA 和「关于」页都读它。/ ArcanaOS version in the app descriptor, read by OTA and the about page.
+set(PROJECT_VER "0.1.0-dev")
+project(ArcanaOS)
 
 # 固件描述时间统一为 UTC，与概览页标识一致；保留已有编译缓存启动器。
 # Compile app-description timestamps in UTC to match Overview; preserve any compiler-cache launcher.

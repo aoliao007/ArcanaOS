@@ -9,6 +9,7 @@
 
 #include "app_registry.h"
 
+extern const app_desc_t arcana_home;
 extern const app_desc_t app_home;
 extern const app_desc_t app_refresh;
 extern const app_desc_t app_reading;
@@ -28,6 +29,11 @@ extern const app_desc_t app_transfer;
 
 // 一份菜单，相近的页挨着排，由 ui_menu 按页翻。/ One menu, similar pages together; ui_menu pages through it.
 static const app_desc_t* const s_apps[] = {
+    &arcana_home,
+    &app_book,
+    &app_transfer,
+    &app_font_pick,
+    &app_sleep,
     &app_home,
     &app_refresh,
     &app_reading,
@@ -37,13 +43,9 @@ static const app_desc_t* const s_apps[] = {
     &app_power,
     &app_pmu,
     &app_key,
-    &app_sleep,
     &app_sd,
-    &app_font_pick,
     &app_ioe,
     &app_selftest,
-    &app_book,
-    &app_transfer,
 };
 
 #define APP_COUNT ((int)(sizeof(s_apps) / sizeof(s_apps[0])))
@@ -65,7 +67,7 @@ int app_index_of(const app_desc_t* app) {
 }
 
 const app_desc_t* app_home_page(void) {
-    return &app_home;
+    return &arcana_home;
 }
 
 const app_desc_t* app_selftest_page(void) {

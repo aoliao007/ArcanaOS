@@ -117,6 +117,10 @@ static int64_t s_save_retry_ms;
 static unsigned s_store_revision;
 static bool s_scan_pending, s_resume_pending, s_toolbar, s_clear_confirm;
 static char s_resume_path[BOOK_STORE_PATH_MAX], s_resume_name[256];
+// ArcanaOS：首页「继续阅读」进入时跳过确认，直接打开上次的书。
+// ArcanaOS: entering from the home "continue" card skips the prompt and opens the last book.
+static bool s_direct_resume;
+void app_book_request_direct_resume(void) { s_direct_resume = true; }
 static char s_message[128], s_storage[128], s_path[BOOK_STORE_PATH_MAX], s_title[128];
 static char s_font_path[192];
 static char* s_text;
@@ -1639,7 +1643,12 @@ static app_redraw_t on_tick(app_ctx_t* ctx) {
                     break;
                 }
             }
+            if (s_direct_resume) {
+                s_direct_resume = false;
+                if (s_resume_path[0]) return resume_choice(ctx, true);
+            }
         }
+        s_direct_resume = false;
         return APP_REDRAW_PAGE;
     }
     if (s_du_count && (s_du_count >= UI_SETTLE_DU_MAX ||

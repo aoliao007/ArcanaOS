@@ -28,3 +28,11 @@ ArcanaOS 整体按 GNU General Public License v3.0 发布，见 [LICENSE](LICENS
 | [ChillDuanSans 寒蝉端黑体](https://github.com/Warren2060/ChillDuanSans) | 内置字体和 TF 卡字体 | SIL OFL-1.1 | 见 [sdcard/README.md](sdcard/README.md) |
 | 图片解码器 | EPUB 插图 | 见各自说明 | 见 [main/book/vendor/README.md](main/book/vendor/README.md) |
 | 其他芯片驱动（cst836u、sc7a20h、fca9555、sy7636a、read_pico、read_pico_pmu、continuous_du） | 板级驱动 | 见各组件目录下的 LICENSE | |
+
+## 生成美术用的字体 / Fonts used to generate artwork
+
+开机画面、锁屏和 Logo 由 [tools/art/gen_arcana_art.py](tools/art/gen_arcana_art.py) 用代码绘制，文字用以下 SIL OFL-1.1 字体渲染成位图（字体文件本身不随固件分发）：
+The boot screen, lock screen and logo are drawn in code by tools/art/gen_arcana_art.py; their text is rendered with these SIL OFL-1.1 fonts (the font files are not shipped):
+
+- [Cinzel](https://github.com/google/fonts/tree/main/ofl/cinzel) — Copyright 2012 Natanael Gama
+- [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) — Copyright 2017 Adobe / Google
