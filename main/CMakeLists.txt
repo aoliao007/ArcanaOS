@@ -61,6 +61,7 @@ idf_component_register(
         "font/ttf_font.c"
         "arcana/arcana_ui.c"
         "arcana/arcana_home_view.c"
+        "arcana/arcana_reader_view.c"
         "arcana/arcana_home.c"
         "arcana/arcana_boot.c"
         "factory/pmu_selftest.c"
