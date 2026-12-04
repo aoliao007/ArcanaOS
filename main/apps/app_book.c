@@ -39,6 +39,7 @@
 #include <time.h>
 
 #include "app.h"
+#include "arcana_ui.h"
 #include "app_registry.h"
 #include "book_layout.h"
 #include "book_policy.h"
@@ -535,7 +536,6 @@ static void draw_reader(uint8_t* fb, size_t page) {
                        "打开字体页 / 无卡正文可能缺字", false);
     }
     EpdRect track = progress_rect();
-    epd_fill_rect((EpdRect){track.x, track.y + 16, track.width, 12}, UI_GRAY_LIGHT, fb);
     size_t chapters = book_chapter_count();
     if (chapters <= 40 && book_total_bytes()) {
         for (size_t i = 1; i < chapters; ++i) {
@@ -543,7 +543,8 @@ static void draw_reader(uint8_t* fb, size_t page) {
             epd_fill_rect((EpdRect){x, track.y + 10, 2, 24}, UI_GRAY_BLACK, fb);
         }
     }
-    epd_fill_rect((EpdRect){track.x, track.y + 16, track.width * (int)percent(page) / 100, 12}, UI_GRAY_BLACK, fb);
+    // ArcanaOS：叶形进度条，章节刻度保留在轨道上。/ ArcanaOS: leaf progress bar; chapter ticks stay on the track.
+    arcana_progress(fb, (EpdRect){track.x + 10, track.y + 12, track.width - 28, 20}, (int)percent(page) * 10);
     char name[96], suffix[64], line[176];
     if (book_layout_complete())
         snprintf(suffix, sizeof(suffix), " · 本章 %u/%u · 全书 %u%%", (unsigned)page + 1,
@@ -563,7 +564,7 @@ static void draw_reader(uint8_t* fb, size_t page) {
         ui_text(fb, UI_MARGIN, panel.y + 40, UI_PX_CAPTION,
                 "左右点按/滑动 · 正文长按目录", EPD_DRAW_ALIGN_LEFT, false);
         ui_text(fb, UI_MARGIN, panel.y + 72, UI_PX_CAPTION,
-                "中键长按：演示菜单", EPD_DRAW_ALIGN_LEFT, false);
+                "中键长按：秘典目录", EPD_DRAW_ALIGN_LEFT, false);
         EpdRect size_box = {ui_content_right() - 180, panel.y + 8, 180, 84};
         ui_draw_round_rect(fb, size_box, UI_CHIP_RADIUS, UI_GRAY_BLACK);
         ui_text(fb, size_box.x + size_box.width - UI_PAD, size_box.y + 8, UI_PX_CAPTION,
