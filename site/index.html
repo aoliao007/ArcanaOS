@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArcanaOS 秘典 · 小纸 Pico 开源阅读系统</title>
+<meta name="description" content="ArcanaOS 秘典：为小纸 Pico 打造的开源阅读系统。翻页快、不变砖、哪里的书都能读。">
+<link rel="icon" href="assets/logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="leaves" aria-hidden="true">
+  <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+</div>
+
+<header class="hero">
+  <nav class="nav">
+    <a class="brand" href="#"><img src="assets/logo.png" alt=""><span>ARCANA OS</span></a>
+    <div class="links">
+      <a href="#features">特点</a>
+      <a href="#gallery">画面</a>
+      <a href="#install">开启秘典</a>
+      <a href="#roadmap">路线图</a>
+      <a href="https://github.com/aoliao007/ArcanaOS">GitHub</a>
+    </div>
+  </nav>
+  <div class="hero-body">
+    <div class="hero-text">
+      <p class="eyebrow">小纸 Pico 第三方阅读系统 · 开源免费</p>
+      <h1><span class="latin">ARCANA OS</span><span class="cjk">秘典</span></h1>
+      <div class="rule"><i></i><b>❦</b><i></i></div>
+      <p class="tagline">翻页快、不变砖、哪里的书都能读。<br>一本藏在墨水屏里的魔法书。</p>
+      <div class="cta">
+        <a class="btn primary" href="#install">开启秘典</a>
+        <a class="btn ghost" href="https://github.com/aoliao007/ArcanaOS">查看源码</a>
+      </div>
+      <p class="note">测试版即将发布 · 当前版本 0.1.0-dev</p>
+    </div>
+    <div class="hero-device">
+      <div class="device"><img src="assets/screens/home.png" alt="ArcanaOS 秘典书房首页"></div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section id="features" class="section">
+  <h2 class="title">三道咒语</h2>
+  <p class="subtitle">我们只做阅读这一件事，并把它做到可靠。</p>
+  <div class="cards">
+    <article class="card">
+      <div class="glyph">✦</div>
+      <h3>稳 · 不变砖</h3>
+      <p>A/B 双分区升级，新版本首次启动成功才生效，失败自动回到旧版本。一次刷机，以后在线升级。</p>
+    </article>
+    <article class="card">
+      <div class="glyph">❧</div>
+      <h3>快 · 翻页如风</h3>
+      <p>提前排好下一页，局部快刷配合定期全刷。翻页延迟实测并公开，不说空话。</p>
+    </article>
+    <article class="card">
+      <div class="glyph">✺</div>
+      <h3>开放 · 星盘同步</h3>
+      <p>WebDAV、OPDS（Calibre）、KOReader 进度同步，划线笔记导出 Markdown。不绑定任何平台。</p>
+    </article>
+  </div>
+</section>
+
+<section id="gallery" class="section dark">
+  <h2 class="title">书页之间，自有秘境</h2>
+  <p class="subtitle">以下画面由固件真实绘制代码在电脑上渲染，与设备上一致。</p>
+  <div class="gallery">
+    <figure><div class="device sm"><img src="assets/screens/boot.png" alt="开机画面"></div><figcaption>开机 · 叶脉成 A</figcaption></figure>
+    <figure><div class="device sm"><img src="assets/screens/home.png" alt="秘典书房"></div><figcaption>秘典书房</figcaption></figure>
+    <figure><div class="device sm"><img src="assets/screens/read_p1.png" alt="阅读页"></div><figcaption>章首 · 首字下沉</figcaption></figure>
+    <figure><div class="device sm"><img src="assets/screens/lock.png" alt="锁屏"></div><figcaption>秘典已合上</figcaption></figure>
+  </div>
+</section>
+
+<section id="install" class="section">
+  <h2 class="title">开启秘典</h2>
+  <p class="subtitle">用电脑上的 Chrome 或 Edge，插上数据线，在网页里一键安装。</p>
+  <ol class="steps">
+    <li><b>准备</b>电脑版 Chrome / Edge、一根能传数据的 USB-C 线，设备电量充足。</li>
+    <li><b>连接</b>用数据线把小纸 Pico 接到电脑。</li>
+    <li><b>安装</b>点下面的按钮，在弹窗里选中设备的串口，等待进度走完。</li>
+    <li><b>开卷</b>设备自动重启，看到叶子与「秘典」就成功了。</li>
+  </ol>
+  <div class="install-box">
+    <button class="btn primary" disabled>开启秘典（测试版即将发布）</button>
+    <p class="warn">首次从官方系统或其他系统换到 ArcanaOS 需要完整刷写，设备上的设置会被清除；TF 卡里的书不受影响。随时可以刷回官方系统。</p>
+  </div>
+</section>
+
+<section id="roadmap" class="section parchment">
+  <h2 class="title">路线图</h2>
+  <div class="timeline">
+    <div class="milestone now"><span>v0.1</span><p>秘典书房首页 · 开机与锁屏 · 叶形进度 · A/B 升级与回滚 · 崩溃转储</p></div>
+    <div class="milestone"><span>v0.2</span><p>网页一键刷机 · 缺字自动补字 · 全文搜索 · 横屏 · 联网升级</p></div>
+    <div class="milestone"><span>v0.3</span><p>WebDAV · OPDS · KOReader 进度同步 · 笔记导出 Markdown</p></div>
+    <div class="milestone"><span>v1.0</span><p>词典 · 蓝牙翻页器 · 中英日界面 · 稳定版</p></div>
+  </div>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="rule"><i></i><b>❦</b><i></i></div>
+  <p>ArcanaOS 秘典 · 以 GPL-3.0 开源 · 基于 MindReset Read Pico 官方演示固件</p>
+  <p class="small">社区项目，与 MindReset 无隶属关系，不是官方固件。「ArcanaOS」「秘典」名称与 Logo 不在开源许可范围内。</p>
+</footer>
+</body>
+</html>
