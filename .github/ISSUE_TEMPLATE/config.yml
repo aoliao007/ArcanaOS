@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Product support
+  - name: 硬件购买、维修、Dot App / Hardware & purchases
     url: https://dot.mindreset.tech/docs/contact
-    about: Purchases, repairs, accounts, and the Dot App
-  - name: Private security report
-    url: https://dot.mindreset.tech/docs/security_policy
-    about: Report vulnerabilities, exposed data, or unsafe hardware behavior privately
+    about: 这些问题请联系 MindReset 官方，ArcanaOS 是社区项目
+  - name: 私下报告安全问题 / Private security report
+    url: https://github.com/aoliao007/ArcanaOS/security/advisories/new
+    about: 漏洞、隐私泄露或不安全的硬件行为请私下报告

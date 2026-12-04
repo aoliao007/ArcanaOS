@@ -1,7 +1,9 @@
-# Security Policy
+# 安全问题报告 / Security Policy
 
-Report suspected vulnerabilities, exposed private data, or firmware behavior that could cause unsafe power, charging, battery, or display operation privately to [security@mindreset.tech](mailto:security@mindreset.tech), following the [official responsible disclosure policy](https://dot.mindreset.tech/docs/security_policy).
+如果发现安全漏洞、隐私数据泄露，或者可能导致充电、电池、屏幕供电异常的固件行为，请**不要**公开发 issue。请在本仓库的 [Security → Report a vulnerability](https://github.com/aoliao007/ArcanaOS/security/advisories/new) 私下提交。
 
-Include the affected commit or release, component, hardware revision if known, impact, and safe reproduction details. Remove credentials, full device identifiers, and personal content. Do not publish vulnerability details in issues or pull requests before a fix is available.
+请写明受影响的版本或提交、相关组件、影响范围，以及安全的复现步骤。提交前请删除密码、完整设备序列号和个人内容。
 
-Ordinary bugs, documentation corrections, and non-sensitive hardware questions belong in the [issue tracker](https://github.com/MindReset/read_pico_firmware/issues/new/choose). See [Support](SUPPORT.md) for other help.
+普通 bug 请直接[开 issue](https://github.com/aoliao007/ArcanaOS/issues/new/choose)。
+
+Report vulnerabilities privately via GitHub Security Advisories on this repository, not in public issues.

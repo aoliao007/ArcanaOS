@@ -1,3 +1,5 @@
+> 📦 这是 MindReset 官方底包的原版 README，作为硬件和驱动参考保留（文中的相对链接以仓库根目录为准）。ArcanaOS 的说明见 [根目录 README](../../README.md)。
+
 # 小纸 Pico 官方演示固件
 
 **语言:** [English](./README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja-JP.md)
