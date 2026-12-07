@@ -19,6 +19,7 @@ import math
 import random
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 import gen_emblems as E
@@ -50,6 +51,30 @@ class Canvas:
 
     def disc(self, cx, cy, r, fill):
         self.d.ellipse(((cx - r) * SS, (cy - r) * SS, (cx + r) * SS, (cy + r) * SS), fill=fill)
+
+
+class Tee:
+    """同时画主画布和金属掩膜：灰度 ≥100 的笔画算金属，暗色笔画（镂空）在掩膜里挖空。
+    Draws to the main canvas and the metal mask: strokes ≥100 are metal; dark strokes (piercings) cut the mask."""
+
+    def __init__(self, cv, mask):
+        self.cv, self.mask = cv, mask
+
+    @staticmethod
+    def m(fill):
+        return 255 if fill is not None and fill >= 100 else 0
+
+    def line(self, pts, width, fill):
+        self.cv.line(pts, width, fill)
+        self.mask.line(pts, width, self.m(fill))
+
+    def poly(self, pts, fill, outline=None, width=1):
+        self.cv.poly(pts, fill, outline, width)
+        self.mask.poly(pts, self.m(fill), None if outline is None else self.m(outline), width)
+
+    def disc(self, cx, cy, r, fill):
+        self.cv.disc(cx, cy, r, fill)
+        self.mask.disc(cx, cy, r, self.m(fill))
 
 
 # ---- 书的透视模型 / Perspective book model ----
@@ -125,7 +150,7 @@ def curl(cx_, cy_, r0, turns, start, direction=1, n=80, squash=1.0):
 
 def draw_cover(cv, book):
     """厚封皮：书壳厚度、连续纹带、金属护角、扣环宝石。/ Thick cover: board depth, ornament band, metal corners, clasp gem."""
-    U, V0, V1, DROP = 1.17, -0.12, 1.16, 40
+    U, V0, V1, DROP = 1.17, -0.24, 1.16, 40
     face = flat_rect(book, U, V0, V1)
     # 书壳厚度：下沿和两侧露出的板边。/ Board depth on the bottom and sides.
     side_l = [book.flat(-U, V0), book.flat(-U, V1), book.flat(-U, V1, DROP), book.flat(-U, V0, DROP * 0.25)]
@@ -316,8 +341,12 @@ def compose(seed=7):
     ribbon(back, E.bez((70, 860), (-30, 520), (300, 260), (640, 400), 60), 6)
     ribbon(back, E.bez((90, 870), (0, 540), (310, 290), (650, 430), 60), 2)
     cv = back
-    draw_cover(cv, book)
+    metal = Canvas()
+    draw_cover(Tee(cv, metal), book)
     draw_pages(cv, book)
+    pages = Canvas()
+    for side in (-1, 1):
+        pages.poly(page_outline(book, side), 255)
     sx, sy = book.page(0, 0.34)
     pen = ProjPen(cv, (sx, sy - 66), 160)
     # 符印下方先铺一层深色圆底，让发光线条压在书页上也看得清。
@@ -334,7 +363,39 @@ def compose(seed=7):
     )):
         ribbon(cv, E.bez(p0, p1, p2, p3, 60), wd)
     sparks(cv, 150, (40, 200, 644, 1000), seed)
-    return book, cv.img
+    book.light_src = (sx, sy - 66)
+    return book, cv.img, metal.img, pages.img
+
+
+def relief(lines, metal, pages, book):
+    """光影：金属按高度图受符印光照出高光与阴影；书页按曲面明暗，书脊处落入阴影。
+    Shading: metal is lit from the sigil through a height map (highlights and shadows);
+    pages darken with curvature and fall into shadow at the gutter."""
+    a = np.asarray(lines, dtype=np.float32)
+    hh, ww = a.shape
+    ys, xs = np.mgrid[0:hh, 0:ww].astype(np.float32)
+    lx, ly = book.light_src[0] * SS, book.light_src[1] * SS
+    # 金属：模糊掩膜当高度，梯度点乘指向光源的方向。/ Metal: blurred mask as height, gradient dot light direction.
+    m = np.asarray(metal, dtype=np.float32) / 255.0
+    hgt = np.asarray(metal.filter(ImageFilter.GaussianBlur(2.2 * SS)), dtype=np.float32) / 255.0
+    gy, gx = np.gradient(hgt)
+    dx, dy = lx - xs, ly - ys
+    dist = np.sqrt(dx * dx + dy * dy) + 1e-3
+    lit = -(gx * dx + gy * dy) / dist
+    lit = lit / (np.percentile(np.abs(lit[m > 0.5]), 96) + 1e-6)
+    att = np.clip(1.25 - dist / (700 * SS), 0.35, 1.0)
+    metal_v = np.clip(118 + lit * 120 * att + (att - 0.6) * 60, 18, 245)
+    metal_v = np.where(lit * att > 0.78, 255, metal_v)  # 高光闪点会发光 / specular glints will glow
+    a = np.where((m > 0.5) & (a < 250), metal_v, a)  # 宝石等发光部件保持原样 / keep glowing parts such as the gem
+    # 书页：拱顶亮、书脊与外缘暗。/ Pages: bright on the arch, dark at the gutter and outer edge.
+    pm = np.asarray(pages, dtype=np.float32) / 255.0
+    v = np.clip((ys / SS - book.top) / book.h, 0, 1)
+    half = book.ht + (book.hb - book.ht) * v
+    u = (xs / SS - book.cx) / half
+    shade = 0.42 + 0.58 * np.abs(np.sin(np.pi * np.clip(np.abs(u), 0, 1))) ** 0.55
+    shade *= 1 - 0.55 * np.exp(-(u / 0.045) ** 2)
+    a = np.where((pm > 0.5) & (a < 250), a * shade + 18 * (1 - shade), a)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "L")
 
 
 def light(lines, book):
@@ -359,8 +420,8 @@ def light(lines, book):
 
 
 def screen(kind, fonts):
-    book, lines = compose()
-    img = light(lines, book)
+    book, lines, metal, pages = compose()
+    img = light(relief(lines, metal, pages, book), book)
     d = ImageDraw.Draw(img)
     cjk = lambda px, w=800: E._font(Path(fonts) / "NotoSerifSC.ttf", px, w)
     lat = lambda px, w=700: E._font(Path(fonts) / "Cinzel.ttf", px, w)
