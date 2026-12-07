@@ -55,7 +55,8 @@ class Canvas:
 # ---- 书的透视模型 / Perspective book model ----
 
 class Book:
-    def __init__(self, cx=342, top=600, height=300, half_top=262, half_bottom=300, arch=64):
+    def __init__(self, cx=342, top=530, height=330, half_top=196, half_bottom=268, arch=64):
+        # 上窄下宽表示从斜上方俯视。/ Narrow top, wide bottom: seen from above and in front.
         self.cx, self.top, self.h = cx, top, height
         self.ht, self.hb, self.arch = half_top, half_bottom, arch
 
@@ -77,67 +78,156 @@ def page_outline(book, side, n=40):
     return top + outer + bottom
 
 
+def flat_rect(book, u, v0, v1, n=30):
+    pts = [book.flat(-u + 2 * u * i / n, v0) for i in range(n)]
+    pts += [book.flat(u, v0 + (v1 - v0) * i / n) for i in range(n)]
+    pts += [book.flat(u - 2 * u * i / n, v1) for i in range(n)]
+    pts += [book.flat(-u, v1 - (v1 - v0) * i / n) for i in range(n)]
+    return pts + [pts[0]]
+
+
+def resample(path, step):
+    """沿折线每隔 step 像素取点，返回 (x, y, 切线角)。/ Points every step px along a polyline, with tangent angle."""
+    out, carry = [], 0.0
+    for (x0, y0), (x1, y1) in zip(path, path[1:]):
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L == 0:
+            continue
+        ang = math.degrees(math.atan2(y1 - y0, x1 - x0))
+        d = step - carry
+        while d <= L:
+            t = d / L
+            out.append((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, ang))
+            d += step
+        carry = L - (d - step)
+    return out
+
+
+def band_unit(cv, x, y, ang, s, fill):
+    """纹带单元：菱形 + 两侧顺向小叶。/ Band unit: a lozenge with a leaf on each side."""
+    a = math.radians(ang)
+    dx, dy, nx, ny = math.cos(a), math.sin(a), -math.sin(a), math.cos(a)
+    cv.poly([(x + dx * s * 0.5, y + dy * s * 0.5), (x + nx * s * 0.28, y + ny * s * 0.28),
+             (x - dx * s * 0.5, y - dy * s * 0.5), (x - nx * s * 0.28, y - ny * s * 0.28)], fill)
+    cv.poly(E.leaf_pts(x + dx * s * 0.55, y + dy * s * 0.55, s * 0.9, s * 0.32, ang - 25), fill)
+    cv.poly(E.leaf_pts(x - dx * s * 0.55, y - dy * s * 0.55, s * 0.9, s * 0.32, ang + 180 + 25), fill)
+
+
+def curl(cx_, cy_, r0, turns, start, direction=1, n=80, squash=1.0):
+    pts = []
+    for i in range(n):
+        t = i / (n - 1)
+        a = math.radians(start + direction * t * 360 * turns)
+        r = r0 * (1 - 0.82 * t)
+        pts.append((cx_ + r * math.cos(a), cy_ + r * math.sin(a) * squash))
+    return pts
+
+
 def draw_cover(cv, book):
-    """封皮与书壳厚度，四角金属花饰，底部扣环宝石。/ Cover, its thickness, corner filigree, clasp gem."""
-    u0, u1, v0, v1 = 1.13, 1.13, -0.10, 1.14
-    face = [book.flat(-u0, v0), book.flat(u0, v0), book.flat(u1, v1), book.flat(-u1, v1)]
-    thick = [book.flat(-u1, v1), book.flat(u1, v1), book.flat(u1, v1, 26), book.flat(-u1, v1, 26)]
-    cv.poly(thick, COVER + 10)
-    cv.poly(face, COVER)
-    cv.line(face + [face[0]], 3, COVER_EDGE)
-    cv.line([book.flat(-u1, v1, 26), book.flat(u1, v1, 26)], 2, COVER_EDGE)
-    inner = [book.flat(-1.08, -0.06), book.flat(1.08, -0.06), book.flat(1.08, 1.10), book.flat(-1.08, 1.10)]
-    cv.line(inner + [inner[0]], 1.2, COVER_EDGE - 60)
-    # 四角花饰：卷须 + 叶 + 尖饰 / corner filigree: curls, leaves, finials
+    """厚封皮：书壳厚度、连续纹带、金属护角、扣环宝石。/ Thick cover: board depth, ornament band, metal corners, clasp gem."""
+    U, V0, V1, DROP = 1.17, -0.12, 1.16, 40
+    face = flat_rect(book, U, V0, V1)
+    # 书壳厚度：下沿和两侧露出的板边。/ Board depth on the bottom and sides.
+    side_l = [book.flat(-U, V0), book.flat(-U, V1), book.flat(-U, V1, DROP), book.flat(-U, V0, DROP * 0.25)]
+    side_r = [book.flat(U, V0), book.flat(U, V1), book.flat(U, V1, DROP), book.flat(U, V0, DROP * 0.25)]
+    front = [book.flat(-U, V1), book.flat(U, V1), book.flat(U, V1, DROP), book.flat(-U, V1, DROP)]
+    for poly in (side_l, side_r, front):
+        cv.poly(poly, COVER + 14)
+    for k in range(1, 4):
+        cv.line([book.flat(-U, V1, DROP * k / 4), book.flat(U, V1, DROP * k / 4)], 1, COVER_EDGE - 90)
+    cv.line([book.flat(-U, V1, DROP), book.flat(U, V1, DROP)], 2.4, COVER_EDGE)
+    cv.poly(face[:-1], COVER)
+    cv.line(face, 3.2, COVER_EDGE)
+    # 连续纹带：两条边线之间排满纹样单元。/ Ornament band: units packed between two rules.
+    cv.line(flat_rect(book, U - 0.035, V0 + 0.022, V1 - 0.022), 1.2, COVER_EDGE)
+    cv.line(flat_rect(book, U - 0.105, V0 + 0.07, V1 - 0.07), 1.2, COVER_EDGE)
+    for x, y, ang in resample(flat_rect(book, U - 0.07, V0 + 0.046, V1 - 0.046), 22):
+        band_unit(cv, x, y, ang, 12, COVER_EDGE - 30)
+    # 金属护角：护角片 + 镂空卷须 + 宝石钉。/ Metal corner plates with pierced curls and a stud.
     for su, sv in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
-        cu, cvv = su * 1.10, (v0 + 0.03) if sv < 0 else (v1 - 0.03)
-        ox, oy = book.flat(cu, cvv)
-        for horiz in (True, False):
-            pts = []
-            for i in range(60):
-                t = i / 59
-                a = t * 5.0
-                r = 34 * (1 - t) + 4
-                du = -su * (t * 70 + r * 0.35 * math.cos(a)) if horiz else -su * r * 0.35 * math.sin(a)
-                dv = -sv * r * 0.35 * math.sin(a) if horiz else -sv * (t * 56 + r * 0.35 * math.cos(a))
-                pts.append((ox + du, oy + dv))
-            cv.line(pts, 2.2, COVER_EDGE)
-        cv.poly(E.star_pts(ox, oy, 13, 5, 4, -90 + 45), COVER_EDGE)
-        cv.disc(ox, oy, 4, COVER)
-        base = {(-1, -1): 45, (1, -1): 135, (-1, 1): -45, (1, 1): -135}[(su, sv)]
-        cv.poly(E.leaf_pts(ox, oy, 30, 11, base), COVER_EDGE)
+        ox, oy = book.flat(su * U, V0 if sv < 0 else V1)
+        L = 96
+        plate = [(ox, oy), (ox - su * L, oy), (ox - su * L * 0.72, oy - sv * L * 0.28),
+                 (ox - su * L * 0.4, oy - sv * L * 0.4), (ox - su * L * 0.28, oy - sv * L * 0.72), (ox, oy - sv * L)]
+        cv.poly(plate, 118)
+        cv.line(plate + [plate[0]], 2.4, COVER_EDGE)
+        cv.line(curl(ox - su * 38, oy - sv * 38, 22, 1.4, 45 if su * sv > 0 else 135, 1 if su * sv > 0 else -1), 2.2, COVER)
+        cv.line(curl(ox - su * 64, oy - sv * 14, 11, 1.2, 0, su), 1.8, COVER)
+        cv.line(curl(ox - su * 14, oy - sv * 64, 11, 1.2, 90, -su), 1.8, COVER)
+        cv.disc(ox - su * 16, oy - sv * 16, 8, COVER_EDGE)
+        cv.disc(ox - su * 16, oy - sv * 16, 4, GLOW)
     # 扣环与宝石 / clasp and gem
-    gx, gy = book.flat(0, v1, 14)
-    cv.poly([(gx - 34, gy - 10), (gx + 34, gy - 10), (gx + 22, gy + 30), (gx - 22, gy + 30)], COVER + 20, COVER_EDGE, 2)
-    cv.poly([(gx, gy - 4), (gx + 14, gy + 10), (gx, gy + 26), (gx - 14, gy + 10)], GLOW)
+    gx, gy = book.flat(0, V1, DROP * 0.55)
+    cv.poly([(gx - 52, gy - 26), (gx + 52, gy - 26), (gx + 34, gy + 34), (gx - 34, gy + 34)], 110, COVER_EDGE, 2.4)
+    cv.line(curl(gx - 30, gy + 2, 14, 1.2, 0, 1), 1.8, COVER)
+    cv.line(curl(gx + 30, gy + 2, 14, 1.2, 180, -1), 1.8, COVER)
+    cv.poly([(gx, gy - 20), (gx + 18, gy + 4), (gx, gy + 28), (gx - 18, gy + 4)], GLOW)
+
+
+def page_path(book, side, pts_uv):
+    return [book.page(side * u, v) for u, v in pts_uv]
+
+
+def page_scroll(book, cv, side, u0, v0, size, flip_u=1, flip_v=1, fill=PAGE_INK, width=1.3):
+    """书页上的一组卷草：S 形主茎 + 两端回卷 + 几片叶。/ A page arabesque: an S stem, end curls and leaves."""
+    su, sv = size, size * 0.75
+    stem = E.bez((u0, v0), (u0 + flip_u * su * 0.6, v0 - flip_v * sv * 0.2),
+                 (u0 + flip_u * su * 0.2, v0 - flip_v * sv * 0.9), (u0 + flip_u * su * 0.9, v0 - flip_v * sv), 30)
+    end = stem[-1]
+    c = curl(end[0] + flip_u * su * 0.12, end[1] + flip_v * sv * 0.1, su * 0.14, 1.3, 180 if flip_u > 0 else 0, flip_u * flip_v, 40, 0.75)
+    cv.line(page_path(book, side, stem + c), width, fill)
+    c2 = curl(u0 - flip_u * su * 0.12, v0 + flip_v * sv * 0.05, su * 0.11, 1.2, 0 if flip_u > 0 else 180, -flip_u * flip_v, 40, 0.75)
+    cv.line(page_path(book, side, [(u0, v0)] + c2), width, fill)
+    for t, ang in ((0.35, -50), (0.6, 30), (0.8, -20)):
+        i = int(t * (len(stem) - 1))
+        x, y = book.page(side * stem[i][0], stem[i][1])
+        cv.poly(E.leaf_pts(x, y, 15, 6, (-90 + ang) * flip_v), fill)
+
+
+def _frame(inset):
+    u_in, u_out, v_in, v_out = 0.07 + inset * 0.3, 0.93 - inset * 0.3, inset, 1 - inset
+    r = [(u_in + (u_out - u_in) * i / 30, v_in) for i in range(31)]
+    r += [(u_out, v_in + (v_out - v_in) * i / 30) for i in range(1, 31)]
+    r += [(u_out - (u_out - u_in) * i / 30, v_out) for i in range(1, 31)]
+    r += [(u_in, v_out - (v_out - v_in) * i / 30) for i in range(1, 31)]
+    return r
 
 
 def draw_pages(cv, book):
-    """页块厚度 + 两页曲面 + 印刷花框。/ Page block, two curved pages and printed frames."""
+    """页块厚度 + 两页曲面 + 满版卷草花框 + 书签丝带。/ Page block, curved pages, full-page arabesques, ribbons."""
     for side in (-1, 1):
-        # 页块：外侧与底边的多层纸边 / page block: layered edges on the outer side and bottom
-        for k in range(7, 0, -1):
-            dy = k * 3.2
+        for k in range(10, 0, -1):
+            dy = k * 2.6
             edge = [book.page(side * i / 40, 1) for i in range(41)]
-            edge = [(x + side * k * 0.6, y + dy) for x, y in edge]
-            outer = [(book.page(side, i / 20)[0] + side * k * 1.6, book.page(side, i / 20)[1] + dy * (i / 20)) for i in range(21)]
-            cv.line(outer + edge[::-1], 1.0 if k > 1 else 1.6, EDGE - k * 10)
+            edge = [(x + side * k * 0.5, y + dy) for x, y in edge]
+            outer = [(book.page(side, i / 20)[0] + side * k * 1.4, book.page(side, i / 20)[1] + dy * (i / 20)) for i in range(21)]
+            cv.line(outer + edge[::-1], 1.0 if k > 1 else 1.6, EDGE - k * 8)
         cv.poly(page_outline(book, side), PAGE)
         cv.line(page_outline(book, side) + [book.page(0, 0)], 2.2, COVER_EDGE)
-        # 印刷花框：双线 + 角饰 + 中缝装饰 / printed frame: double rule, corner marks
-        for inset, wd in ((0.08, 1.6), (0.11, 0.9)):
-            u_in, u_out = 0.08 + inset * 0.3, 0.92 - inset * 0.3
-            v_in, v_out = inset, 1 - inset
-            rect = [book.page(side * u_in, v_in)]
-            rect += [book.page(side * (u_in + (u_out - u_in) * i / 24), v_in) for i in range(1, 25)]
-            rect += [book.page(side * u_out, v_in + (v_out - v_in) * i / 24) for i in range(1, 25)]
-            rect += [book.page(side * (u_out - (u_out - u_in) * i / 24), v_out) for i in range(1, 25)]
-            rect += [book.page(side * u_in, v_out - (v_out - v_in) * i / 24) for i in range(1, 25)]
-            cv.line(rect, wd, PAGE_INK)
-        for (uu, vv) in ((0.14, 0.15), (0.86, 0.15), (0.14, 0.85), (0.86, 0.85)):
-            x, y = book.page(side * uu, vv)
-            cv.poly(E.star_pts(x, y, 7, 2.5, 4, -90), PAGE_INK)
+        cv.line(page_path(book, side, _frame(0.06)), 1.8, PAGE_INK)
+        cv.line(page_path(book, side, _frame(0.105)), 1.0, PAGE_INK)
+        for x, y, ang in resample(page_path(book, side, _frame(0.083)), 13):
+            cv.poly([(x + 3, y), (x, y + 2.2), (x - 3, y), (x, y - 2.2)], PAGE_INK)
+        for (uu, vv, fu, fv) in ((0.15, 0.2, 1, -1), (0.85, 0.2, -1, -1), (0.15, 0.8, 1, 1), (0.85, 0.8, -1, 1)):
+            page_scroll(book, cv, side, uu, vv, 0.2, fu, fv)
+        page_scroll(book, cv, side, 0.5, 0.86, 0.3, -1, 1, width=1.6)
+        page_scroll(book, cv, side, 0.5, 0.86, 0.3, 1, 1, width=1.6)
+        x, y = book.page(side * 0.5, 0.86)
+        cv.poly(E.star_pts(x, y, 9, 3.5, 6, -90), PAGE_INK)
+        for k in range(6):
+            x, y = book.page(side * 0.04, 0.15 + k * 0.14)
+            cv.poly(E.star_pts(x, y, 4, 1.6, 4, -90), PAGE_INK)
     cv.line([book.page(0, 0), book.page(0, 1)], 3, COVER)
+    # 两根书签丝带，从书页底部垂过封皮。/ Two ribbons hanging from the pages over the cover.
+    for sx_, wav, val in ((-0.08, 1, 70), (0.05, -1, 110)):
+        x0, y0 = book.page(sx_, 1)
+        pts = E.bez((x0, y0), (x0 + wav * 10, y0 + 50), (x0 - wav * 16, y0 + 90), (x0 + wav * 6, y0 + 140), 30)
+        left = [(x - 7, y) for x, y in pts]
+        right = [(x + 7, y) for x, y in pts]
+        tail = [(pts[-1][0] + 7, pts[-1][1]), (pts[-1][0], pts[-1][1] - 10), (pts[-1][0] - 7, pts[-1][1])]
+        cv.poly(left + tail + right[::-1], val)
+        cv.line(left, 1.2, COVER_EDGE)
+        cv.line(right, 1.2, COVER_EDGE)
 
 
 class ProjPen:
@@ -229,7 +319,7 @@ def compose(seed=7):
     draw_cover(cv, book)
     draw_pages(cv, book)
     sx, sy = book.page(0, 0.34)
-    pen = ProjPen(cv, (sx, sy - 70), 178)
+    pen = ProjPen(cv, (sx, sy - 66), 160)
     # 符印下方先铺一层深色圆底，让发光线条压在书页上也看得清。
     # A dark disc under the sigil keeps the glowing lines readable over the pages.
     pen.disc(1.02, 30)
@@ -251,15 +341,20 @@ def light(lines, book):
     """把线稿变成「发光」的 16 级灰画面。/ Turn line art into a glowing 16-gray image."""
     glow_src = lines.point(lambda v: 255 if v >= 250 else 0)
     halo = glow_src.filter(ImageFilter.GaussianBlur(5 * SS)).point(lambda v: min(255, int(v * 1.7)))
-    halo2 = glow_src.filter(ImageFilter.GaussianBlur(22 * SS)).point(lambda v: min(255, int(v * 1.3)))
+    halo2 = glow_src.filter(ImageFilter.GaussianBlur(26 * SS)).point(lambda v: min(255, int(v * 1.6)))
     # 书页中央被符印照亮的光池 / light pool on the pages under the sigil
     pool = Image.new("L", lines.size, 0)
     cx, cy = book.page(0, 0.48)
-    ImageDraw.Draw(pool).ellipse(((cx - 230) * SS, (cy - 150) * SS, (cx + 230) * SS, (cy + 150) * SS), fill=150)
+    ImageDraw.Draw(pool).ellipse(((cx - 250) * SS, (cy - 190) * SS, (cx + 250) * SS, (cy + 170) * SS), fill=200)
     pool = pool.filter(ImageFilter.GaussianBlur(60 * SS))
     img = ImageChops.lighter(lines, ImageChops.lighter(halo, halo2))
     img = ImageChops.add(img, pool.point(lambda v: int(v * 0.6)))
     img = ImageChops.lighter(img, glow_src)
+    # 四周压暗，反衬中心的光。/ Darken the surroundings so the center reads brighter.
+    vig = Image.new("L", lines.size, 0)
+    ImageDraw.Draw(vig).ellipse((-0.15 * W * SS, 0.12 * H * SS, 1.15 * W * SS, 0.95 * H * SS), fill=255)
+    vig = vig.filter(ImageFilter.GaussianBlur(90 * SS))
+    img = ImageChops.multiply(img, vig.point(lambda v: 90 + int(v * 165 / 255)))
     return E.quant16(img.resize((W, H), Image.LANCZOS), dither=True)
 
 
