@@ -60,6 +60,8 @@ idf_component_register(
         "apps/app_key.c"
         "font/ttf_font.c"
         "arcana/arcana_ui.c"
+        "arcana/arcana_ornament.c"
+        "arcana/arcana_titles.c"
         "arcana/arcana_home_view.c"
         "arcana/arcana_reader_view.c"
         "arcana/arcana_home.c"

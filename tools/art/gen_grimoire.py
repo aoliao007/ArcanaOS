@@ -439,11 +439,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--fonts", required=True)
+    ap.add_argument("--firmware", action="store_true", help="同时写入固件的开机/锁屏位图 / also write the firmware boot/lock bitmaps")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    screen("lock", a.fonts).save(out / "秘典开启-锁屏.png")
-    screen("boot", a.fonts).save(out / "秘典开启-开机.png")
+    lock, boot = screen("lock", a.fonts), screen("boot", a.fonts)
+    lock.save(out / "秘典开启-锁屏.png")
+    boot.save(out / "秘典开启-开机.png")
+    if a.firmware:
+        import gen_arcana_art as A
+        assets = Path(__file__).resolve().parents[2] / "main" / "assets"
+        (assets / "lock_4bpp.bin").write_bytes(A.to_4bpp(lock))
+        (assets / "loading_4bpp.bin").write_bytes(A.to_4bpp(boot))
     print("ok")
 
 

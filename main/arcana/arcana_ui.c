@@ -366,10 +366,19 @@ int arcana_drop_cap(uint8_t* fb, int x, int y, int side, const char* ch) {
 }
 
 void arcana_cover_placeholder(uint8_t* fb, EpdRect r, const char* title) {
-    epd_fill_rect(r, UI_GRAY_BLACK, fb);
+    // 浅色藏书票式封面：双线框、四角小菱形、深色大字。功能页上不画大面积深色。
+    // Light bookplate-style cover: double frame, corner lozenges, a dark letter. No large dark areas on functional pages.
+    epd_draw_rect(r, UI_GRAY_BLACK, fb);
+    epd_draw_rect(ui_inset_rect(r, 1), UI_GRAY_BLACK, fb);
     EpdRect in = ui_inset_rect(r, 8);
-    epd_draw_rect(in, UI_GRAY_WHITE, fb);
-    epd_draw_rect(ui_inset_rect(in, 4), UI_GRAY_WHITE, fb);
+    epd_draw_rect(in, UI_GRAY_BLACK, fb);
+    epd_fill_rect(ui_inset_rect(in, 3), 0xE0, fb);
+    const int cxs[4] = { in.x, in.x + in.width - 1, in.x, in.x + in.width - 1 };
+    const int cys[4] = { in.y, in.y, in.y + in.height - 1, in.y + in.height - 1 };
+    for (int i = 0; i < 4; ++i) {
+        epd_fill_triangle(cxs[i] - 5, cys[i], cxs[i], cys[i] - 5, cxs[i] + 5, cys[i], UI_GRAY_BLACK, fb);
+        epd_fill_triangle(cxs[i] - 5, cys[i], cxs[i], cys[i] + 5, cxs[i] + 5, cys[i], UI_GRAY_BLACK, fb);
+    }
     // 取书名的第一个 UTF-8 字符作封面大字。/ First UTF-8 glyph of the title as the cover letter.
     char first[8] = { 0 };
     if (title && title[0]) {
@@ -378,14 +387,14 @@ void arcana_cover_placeholder(uint8_t* fb, EpdRect r, const char* title) {
         memcpy(first, title, (size_t)n);
     }
     int cx = r.x + r.width / 2;
-    arcana_star(fb, cx, r.y + r.height / 5, r.width / 14, UI_GRAY_WHITE);
+    arcana_star(fb, cx, r.y + r.height / 5, r.width / 14, UI_GRAY_BLACK);
     if (first[0]) {
         int old = ttf_get_weight();
         ttf_set_weight(700);
-        ui_text_vc(fb, cx, r.y + r.height / 2, r.width / 2, first, EPD_DRAW_ALIGN_CENTER, true);
+        ui_text_vc(fb, cx, r.y + r.height / 2, r.width / 2, first, EPD_DRAW_ALIGN_CENTER, false);
         ttf_set_weight(old);
     }
     int ly = r.y + r.height * 4 / 5;
-    arcana_line(fb, cx - r.width / 4, ly, cx + r.width / 4, ly, 1, UI_GRAY_WHITE);
-    arcana_leaf(fb, cx, ly, r.width / 8, r.width / 20, -90, UI_GRAY_WHITE);
+    arcana_line(fb, cx - r.width / 4, ly, cx + r.width / 4, ly, 1, UI_GRAY_BLACK);
+    arcana_leaf(fb, cx, ly, r.width / 8, r.width / 20, -90, UI_GRAY_BLACK);
 }

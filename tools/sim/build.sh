@@ -14,4 +14,5 @@ gcc -c tools/sim/builtin_font.S -o build/sim/builtin_font.o
 gcc -std=gnu11 -O1 -w -include tools/sim/stubs/sim_compat.h $INC \
     "$ENTRY" tools/sim/sim_core.c tools/sim/epd_sim_draw.c build/sim/builtin_font.o \
     main/ui/ui_kit.c main/ui/datamatrix.c main/font/ttf_font.c \
+    main/arcana/arcana_ui.c main/arcana/arcana_ornament.c main/arcana/arcana_titles.c \
     ${SIM_EXTRA_SRCS:-} -lm -o "$OUT"

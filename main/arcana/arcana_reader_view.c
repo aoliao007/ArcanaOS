@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "arcana_ornament.h"
 #include "arcana_ui.h"
 #include "ttf_font.h"
 #include "ui_kit.h"
@@ -42,7 +43,7 @@ EpdRect arcana_reader_chrome(uint8_t* fb, const arcana_reader_chrome_t* c) {
 
 int arcana_reader_chapter_head(uint8_t* fb, EpdRect body, const char* title) {
     int y = body.y + 34;
-    arcana_vine_divider(fb, UI_LOCK_WIDTH / 2, y, 170);
+    arcana_flourish(fb, UI_LOCK_WIDTH / 2, y, 200);
     int old = ttf_get_weight();
     ttf_set_weight(700);
     ui_text(fb, UI_LOCK_WIDTH / 2, y + 30, 44, title, EPD_DRAW_ALIGN_CENTER, false);

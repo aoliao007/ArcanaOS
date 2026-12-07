@@ -13,6 +13,7 @@
 #include <stdio.h>
 
 #include "app_registry.h"
+#include "arcana_ornament.h"
 #include "ui_kit.h"
 
 #define UI_MENU_LIST_TOP UI_CONTENT_TOP
@@ -106,6 +107,8 @@ void ui_draw_menu_row_pressed(uint8_t* framebuffer, const app_desc_t* current,
     const int text_x = rect.x + 96;
     const int text_top = rect.y + (rect.height - (36 + 8 + UI_PX_CAPTION)) / 2;
     snprintf(line, sizeof(line), "%d", first + row + 1);
+    // ArcanaOS：序号放在菱形徽章里。/ ArcanaOS: the index sits in a lozenge badge.
+    arcana_lozenge(framebuffer, badge_cx, rect.y + rect.height / 2, 28, 30, false, UI_GRAY_BLACK);
     ui_text_vc(
         framebuffer, badge_cx, rect.y + rect.height / 2, UI_PX_LABEL, line,
         EPD_DRAW_ALIGN_CENTER, false

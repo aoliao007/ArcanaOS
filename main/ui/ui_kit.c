@@ -12,6 +12,7 @@
 
 #include <string.h>
 
+#include "arcana_ornament.h"
 #include "datamatrix.h"
 #include "ttf_font.h"
 
@@ -44,14 +45,17 @@ EpdRect ui_rect_union(EpdRect a, EpdRect b) {
 void ui_draw_pressed_round_rect(uint8_t* framebuffer, EpdRect rect, int radius) {
     if (!framebuffer || rect.width <= 0 || rect.height <= 0) return;
     // 背景先于文字绘制，文字由调用方保持原来的黑色。/ Paint the background before text; the caller keeps text black.
-    ui_fill_round_rect(framebuffer, rect, radius, UI_GRAY_LIGHT);
-    ui_draw_selected_round_rect(framebuffer, rect, radius);
+    // ArcanaOS：切角饰框，矩形与命中区不变。/ ArcanaOS: chamfered ornate frame; rect and hit area unchanged.
+    (void)radius;
+    arcana_box(framebuffer, rect, ARCANA_BOX_PRESSED);
 }
 
 void ui_text(
     uint8_t* framebuffer, int x, int y_top, int px, const char* text,
     enum EpdFontFlags align, bool inverted
 ) {
+    // ArcanaOS：固定标题有衬线位图时用位图。/ ArcanaOS: fixed titles use serif bitmaps when available.
+    if (arcana_title_draw(framebuffer, x, y_top, px, text, align, inverted)) return;
     ttf_draw_text_px(
         framebuffer, x, y_top + ttf_ascender_px(px), px, text, align,
         inverted ? UI_INK_WHITE : UI_INK_BLACK,
@@ -74,6 +78,7 @@ void ui_text_vc(
     uint8_t* framebuffer, int x, int center_y, int px, const char* text,
     enum EpdFontFlags align, bool inverted
 ) {
+    if (arcana_title_draw_vc(framebuffer, x, center_y, px, text, align, inverted)) return;
     int above = 0;
     int below = 0;
     ttf_measure_line_px(px, text, &above, &below);
@@ -197,6 +202,11 @@ EpdRect ui_inset_rect(EpdRect r, int d) {
 void ui_draw_selected_round_rect(
     uint8_t* framebuffer, EpdRect rect, int radius
 ) {
+    // ArcanaOS：切角饰框，太小的控件仍用原来的圆角。/ ArcanaOS: chamfered frame; tiny controls keep the round style.
+    if (rect.width >= 48 && rect.height >= 48) {
+        arcana_box(framebuffer, rect, ARCANA_BOX_SELECTED);
+        return;
+    }
     ui_draw_round_rect(framebuffer, rect, radius, UI_GRAY_BLACK);
     for (int i = 0; i < UI_SEL_RING; i++) {
         int d = UI_SEL_INSET + i;
@@ -213,6 +223,8 @@ void ui_draw_choice_round_rect(
 ) {
     if (on) {
         ui_draw_selected_round_rect(framebuffer, rect, radius);
+    } else if (rect.width >= 48 && rect.height >= 48) {
+        arcana_box(framebuffer, rect, ARCANA_BOX_NORMAL);
     } else {
         ui_draw_round_rect(framebuffer, rect, radius, UI_GRAY_BLACK);
     }
@@ -410,9 +422,8 @@ int ui_draw_header_skel(
             .height = UI_HEADER_RULE_Y,
         });
     }
-    ui_hairline(
-        framebuffer, UI_HEADER_RULE_Y, UI_MARGIN, ui_content_width(), UI_GRAY_BLACK
-    );
+    // ArcanaOS：页眉下方是卷草分隔线。/ ArcanaOS: a scroll divider under the header.
+    arcana_flourish(framebuffer, UI_MARGIN + ui_content_width() / 2, UI_HEADER_RULE_Y, ui_content_width() / 2);
     return UI_CONTENT_TOP;
 }
 
@@ -429,7 +440,10 @@ int ui_draw_section(uint8_t* framebuffer, int y, const char* title) {
         EPD_DRAW_ALIGN_LEFT, false
     );
     int rule_y = y + UI_PX_SECTION + 8;
-    ui_hairline(framebuffer, rule_y, UI_MARGIN, ui_content_width(), UI_GRAY_BLACK);
+    ui_hairline(framebuffer, rule_y, UI_MARGIN + 12, ui_content_width() - 24, UI_GRAY_BLACK);
+    // ArcanaOS：分组线两端各一枚菱形。/ ArcanaOS: a lozenge at each end of the section rule.
+    arcana_lozenge(framebuffer, UI_MARGIN + 5, rule_y, 6, 4, true, UI_GRAY_BLACK);
+    arcana_lozenge(framebuffer, ui_content_right() - 5, rule_y, 6, 4, true, UI_GRAY_BLACK);
     return rule_y + 10;
 }
 
@@ -447,9 +461,8 @@ int ui_draw_row(
             EPD_DRAW_ALIGN_RIGHT, false
         );
     }
-    ui_hairline(
-        framebuffer, y + UI_ROW_H - 1, UI_MARGIN, ui_content_width(), UI_GRAY_LIGHT
-    );
+    // ArcanaOS：行间用点线。/ ArcanaOS: dotted row separators.
+    arcana_dots(framebuffer, UI_MARGIN, y + UI_ROW_H - 1, ui_content_width(), 6, UI_GRAY_BLACK);
     return y + UI_ROW_H;
 }
 
@@ -483,10 +496,7 @@ int ui_draw_row2(
             );
         }
     }
-    ui_hairline(
-        framebuffer, y + UI_ROW_H_SM - 1, UI_MARGIN, ui_content_width(),
-        UI_GRAY_LIGHT
-    );
+    arcana_dots(framebuffer, UI_MARGIN, y + UI_ROW_H_SM - 1, ui_content_width(), 6, UI_GRAY_BLACK);
     return y + UI_ROW_H_SM;
 }
 
@@ -1007,6 +1017,9 @@ void ui_draw_datamatrix(uint8_t* framebuffer, EpdRect rect, const char* text) {
 
 void ui_clear_page(uint8_t* framebuffer) {
     memset(framebuffer, 0xFF, (size_t)epd_width() * epd_height() / 2);
+    // ArcanaOS：每页左上、右上角一枚小角饰（落在页边距内）。/ ArcanaOS: small corner sprigs in the top margins of every page.
+    arcana_corner(framebuffer, 8, 8, 1, 1, 16);
+    arcana_corner(framebuffer, UI_LOCK_WIDTH - 9, 8, -1, 1, 16);
 }
 
 // 旋转都是 90° 的整数倍，逻辑矩形映射过去仍是矩形，所以取两个对角点的包围盒就

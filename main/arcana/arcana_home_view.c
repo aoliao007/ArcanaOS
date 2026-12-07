@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "arcana_ornament.h"
 #include "ttf_font.h"
 #include "ui_kit.h"
 #include "ui_menu.h"
@@ -64,7 +65,7 @@ arcana_home_hit_t arcana_home_hit(uint16_t x, uint16_t y) {
 
 static void draw_continue(uint8_t* fb, const arcana_home_model_t* m) {
     EpdRect r = arcana_home_rect(ARCANA_HOME_HIT_CONTINUE);
-    arcana_card(fb, r, m->pressed == ARCANA_HOME_HIT_CONTINUE);
+    arcana_box(fb, r, m->pressed == ARCANA_HOME_HIT_CONTINUE ? ARCANA_BOX_PRESSED : ARCANA_BOX_NORMAL);
     const int pad = 34;
     EpdRect cover = { r.x + pad, r.y + pad + 4, 176, r.height - 2 * pad - 8 };
     int tx = cover.x + cover.width + 30, tr = r.x + r.width - pad;
@@ -80,8 +81,11 @@ static void draw_continue(uint8_t* fb, const arcana_home_model_t* m) {
         return;
     }
     arcana_cover_placeholder(fb, cover, m->title);
-    ui_text(fb, tx, r.y + 50, UI_PX_CAPTION, "继续阅读", EPD_DRAW_ALIGN_LEFT, false);
-    arcana_leaf(fb, tx + ttf_text_width_px(UI_PX_CAPTION, "继续阅读") + 12, r.y + 50 + 16, 18, 8, -20, UI_GRAY_BLACK);
+    ui_text(fb, tx, r.y + 46, 30, "继续阅读", EPD_DRAW_ALIGN_LEFT, false);
+    int lw = arcana_title_width(30, "继续阅读");
+    if (lw < 0) lw = ttf_text_width_px(30, "继续阅读");
+    arcana_lozenge(fb, tx + lw + 16, r.y + 46 + 20, 6, 5, true, UI_GRAY_BLACK);
+    arcana_dots(fb, tx + lw + 28, r.y + 46 + 20, tr - tx - lw - 28, 5, UI_GRAY_BLACK);
     // 书名最多两行，按宽度粗切。/ Title on up to two lines, split by width.
     ttf_set_weight(700);
     const int tpx = 42, max_w = tr - tx;
@@ -116,14 +120,14 @@ static void draw_continue(uint8_t* fb, const arcana_home_model_t* m) {
 
 static void draw_tile(uint8_t* fb, arcana_home_hit_t hit, arcana_icon_t icon, const char* name, const char* sub, bool pressed, bool dim) {
     EpdRect r = arcana_home_rect(hit);
-    arcana_card(fb, r, pressed);
+    arcana_box(fb, r, pressed ? ARCANA_BOX_PRESSED : ARCANA_BOX_NORMAL);
     int cx = r.x + r.width / 2;
-    arcana_icon(fb, icon, cx, r.y + 62, 60);
+    arcana_icon(fb, icon, cx, r.y + 58, 56);
     int old = ttf_get_weight();
     ttf_set_weight(700);
-    ui_text(fb, cx, r.y + 100, 36, name, EPD_DRAW_ALIGN_CENTER, false);
+    ui_text(fb, cx, r.y + 96, 38, name, EPD_DRAW_ALIGN_CENTER, false);
     ttf_set_weight(old);
-    ui_text(fb, cx, r.y + 142, 24, sub, EPD_DRAW_ALIGN_CENTER, false);
+    ui_text(fb, cx, r.y + 140, 24, sub, EPD_DRAW_ALIGN_CENTER, false);
     if (dim) {
         // 未开放：右上角一个小星标。/ Not yet available: a small star at the top-right.
         arcana_star(fb, r.x + r.width - 36, r.y + 34, 9, UI_GRAY_BLACK);
@@ -134,20 +138,19 @@ void arcana_home_draw(uint8_t* fb, const arcana_home_model_t* m) {
     ui_clear_page(fb);
     arcana_status_bar(fb, &m->status);
 
+    // 左侧 C 符印徽章，右侧衬线标题。/ The C sigil medallion on the left, serif title on the right.
+    arcana_sigil(fb, UI_MARGIN + 54, HOME_GREET_Y + 50, 54, true);
+    const int title_x = UI_MARGIN + 132;
     int old = ttf_get_weight();
     ttf_set_weight(700);
-    ui_text(fb, UI_MARGIN, HOME_GREET_Y, 56, "秘典书房", EPD_DRAW_ALIGN_LEFT, false);
+    ui_text(fb, title_x, HOME_GREET_Y - 4, 56, "秘典书房", EPD_DRAW_ALIGN_LEFT, false);
     ttf_set_weight(old);
     char sub[64];
     if (m->book_count < 0) snprintf(sub, sizeof(sub), "正在清点书卷……");
     else if (m->book_count == 0) snprintf(sub, sizeof(sub), "书架还空着，等你放入第一卷");
     else snprintf(sub, sizeof(sub), "书架上有 %d 卷书", m->book_count);
-    ui_text(fb, UI_MARGIN, HOME_GREET_Y + 74, UI_PX_CAPTION, sub, EPD_DRAW_ALIGN_LEFT, false);
-    // 标题右侧的小徽：星 + 一对垂叶。/ Small badge right of the title: a star over a pair of drooping leaves.
-    const int bx = ui_content_right() - 30, by = HOME_GREET_Y + 22;
-    arcana_star(fb, bx, by, 16, UI_GRAY_BLACK);
-    arcana_leaf(fb, bx, by + 14, 34, 13, 125, UI_GRAY_BLACK);
-    arcana_leaf(fb, bx, by + 14, 34, 13, 55, UI_GRAY_BLACK);
+    ui_text(fb, title_x + 2, HOME_GREET_Y + 72, UI_PX_CAPTION, sub, EPD_DRAW_ALIGN_LEFT, false);
+    arcana_flourish(fb, UI_LOCK_WIDTH / 2, HOME_CARD_Y - 18, ui_content_width() / 2);
 
     draw_continue(fb, m);
 
@@ -159,7 +162,7 @@ void arcana_home_draw(uint8_t* fb, const arcana_home_model_t* m) {
     int mi = m->motto;
     if (mi < 0) mi = 0;
     mi %= arcana_home_motto_count();
-    arcana_vine_divider(fb, UI_LOCK_WIDTH / 2, HOME_MOTTO_Y - 12, 190);
+    arcana_flourish(fb, UI_LOCK_WIDTH / 2, HOME_MOTTO_Y - 10, 200);
     ui_text(fb, UI_LOCK_WIDTH / 2, HOME_MOTTO_Y + 8, UI_PX_CAPTION, s_mottos[mi], EPD_DRAW_ALIGN_CENTER, false);
 
     ui_draw_menu_handle(fb, false);
