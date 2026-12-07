@@ -31,7 +31,8 @@ void display_set_bulk_io(bool active) {
 // How long HV rails stay up when idle. Power-off waits 500 ms to discharge,
 // and power-on takes tens of ms, so keep them on during a burst of work and
 // drop them — and VCOM — only when nothing is happening.
-#define RAILS_IDLE_TIMEOUT_MS 8000
+// ArcanaOS A4：8 s → 30 s，阅读中翻页间隔再长也不必重新上电。/ ArcanaOS A4: 8 s → 30 s so slow readers never pay power-up between turns.
+#define RAILS_IDLE_TIMEOUT_MS 30000
 
 // 0 表示轨道已断电；否则是到期时间（ms），到点后主循环断电。
 // 0 means the rails are off; otherwise a deadline (ms) after which the loop powers them down.

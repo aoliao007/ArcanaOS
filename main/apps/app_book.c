@@ -151,8 +151,27 @@ static unsigned s_du_count;
 static EpdRect s_du_area;
 static SemaphoreHandle_t s_draw_lock, s_prep_done;
 static TaskHandle_t s_prep_task;
-static uint8_t* s_next_fb;
-static int s_next_page = -1, s_prep_page = -1;
+// ArcanaOS A2：两个预渲染槽，按页号命中；s_want[0] 是翻页方向上的相邻页（与推屏并行画），
+// s_want[1] 是反方向的相邻页（推屏结束后才画，避免抢扫描带宽）。
+// ArcanaOS A2: two prerender slots matched by page number; s_want[0] is the neighbour in the
+// turn direction (drawn in parallel with the scan), s_want[1] the opposite neighbour (drawn
+// only after the scan so it cannot starve the scan feeder).
+static uint8_t* s_slot_fb[2];
+static int s_slot_page[2] = {-1, -1};
+static int s_want[2] = {-1, -1};
+static int s_turn_dir = 1;
+static volatile bool s_scanning;
+// ArcanaOS A1：本次触摸已在按下时翻页，后续手势事件不再处理。
+// ArcanaOS A1: this touch already turned the page on press; ignore the rest of its gesture.
+static bool s_press_turned;
+// ArcanaOS A6：翻页计时环形缓冲，空闲时追加写到 TF 卡 /sdcard/arcana_turns.csv。
+// ArcanaOS A6: turn-timing ring buffer, appended to /sdcard/arcana_turns.csv when idle.
+typedef struct { int64_t t0_us; uint32_t to_paint_ms, paint_ms, draw_ms, scan_ms, join_ms; uint16_t page; int8_t dir; uint8_t hit, full, press; } turn_rec_t;
+#define TURN_LOG_CAP 32
+static turn_rec_t s_turn_log[TURN_LOG_CAP];
+static int s_turn_log_n;
+static turn_rec_t s_turn_cur;
+static bool s_turn_pending;
 
 static void render(app_ctx_t* ctx, uint8_t* fb);
 static void scan_shelf(app_ctx_t* ctx);
@@ -513,7 +532,16 @@ static void save_progress(void) {
     else { if (!s_unsaved) s_unsaved = 1; s_save_failed = true; }
     if (was_failed != s_save_failed) invalidate_prep();
 }
-static void invalidate_prep(void) { s_next_page = s_prep_page = -1; }
+static void invalidate_prep(void) { s_slot_page[0] = s_slot_page[1] = -1; s_want[0] = s_want[1] = -1; }
+static void free_slots(void) {
+    for (int i = 0; i < 2; ++i) { free(s_slot_fb[i]); s_slot_fb[i] = NULL; s_slot_page[i] = -1; }
+    s_want[0] = s_want[1] = -1;
+}
+static int find_slot(int page) {
+    if (page < 0) return -1;
+    for (int i = 0; i < 2; ++i) if (s_slot_fb[i] && s_slot_page[i] == page) return i;
+    return -1;
+}
 static void free_image(void) {
     free(s_image_pixels); s_image_pixels = NULL;
     s_image_width = s_image_height = 0;
@@ -579,32 +607,60 @@ static void draw_reader(uint8_t* fb, size_t page) {
     }
     ui_draw_menu_handle(fb, false);
 }
+// 画一个目标页到不与另一目标冲突的槽里。调用方持绘制锁。
+// Draw one wanted page into a slot that does not hold the other wanted page. Caller holds the draw lock.
+static void prep_one(int k) {
+    int want = s_want[k], other = s_want[1 - k];
+    if (want < 0 || !s_text || find_slot(want) >= 0) return;
+    int slot = (s_slot_page[0] == other && other >= 0) ? 1 : 0;
+    if (s_slot_page[slot] >= 0 && s_slot_page[slot] != other && s_slot_page[1 - slot] < 0) slot = 1 - slot;
+    if (!s_slot_fb[slot]) return;
+    s_slot_page[slot] = -1;
+    draw_reader(s_slot_fb[slot], (size_t)want);
+    s_slot_page[slot] = want;
+}
 static void prep_task(void* arg) {
     (void)arg;
+    bool again = false;
     for (;;) {
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        if (!again) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        again = false;
         lock_draw();
-        if (s_prep_page >= 0 && s_text && s_next_fb) {
-            draw_reader(s_next_fb, (size_t)s_prep_page);
-            s_next_page = s_prep_page;
-        }
+        prep_one(0);
         unlock_draw();
         xSemaphoreGive(s_prep_done);
+        // 反方向那页等推屏结束再画；期间若又有新请求，重新开始一轮。
+        // Draw the opposite page only after the scan; a new request during the wait restarts the round.
+        while (s_scanning) {
+            if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5))) { again = true; break; }
+        }
+        if (again) continue;
+        // 再静候 400 ms：连续快速翻页时不画反方向那页，免得下一次翻页等绘制锁。
+        // Wait 400 ms of quiet: during rapid turns skip the opposite page so the next turn never waits on the draw lock.
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(400))) { again = true; continue; }
+        lock_draw();
+        prep_one(1);
+        unlock_draw();
     }
 }
 static void ensure_prep(void) {
     if (!s_draw_lock) s_draw_lock = xSemaphoreCreateMutex();
     if (!s_prep_done) s_prep_done = xSemaphoreCreateBinary();
-    if (!s_next_fb) s_next_fb = heap_caps_aligned_alloc(16, fb_bytes(), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!s_prep_task && s_draw_lock && s_prep_done && s_next_fb) {
+    for (int i = 0; i < 2; ++i)
+        if (!s_slot_fb[i]) s_slot_fb[i] = heap_caps_aligned_alloc(16, fb_bytes(), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_prep_task && s_draw_lock && s_prep_done && s_slot_fb[0]) {
         if (xTaskCreatePinnedToCore(prep_task, "book_prep", 12 * 1024, NULL, 3, &s_prep_task, 1) != pdPASS)
             s_prep_task = NULL;
     }
 }
 static bool kick_prep(void) {
-    if (!s_prep_task || s_view != READING || s_image_open || s_toolbar || s_clear_confirm ||
-        s_page + 1 >= book_layout_page_count() || s_next_page == (int)s_page + 1) return false;
-    s_prep_page = (int)s_page + 1;
+    if (!s_prep_task || s_view != READING || s_image_open || s_toolbar || s_clear_confirm) return false;
+    int fwd = s_page + 1 < book_layout_page_count() ? (int)s_page + 1 : -1;
+    int back = s_page > 0 ? (int)s_page - 1 : -1;
+    int first = s_turn_dir >= 0 ? fwd : back, second = s_turn_dir >= 0 ? back : fwd;
+    if ((first < 0 || find_slot(first) >= 0) && (second < 0 || find_slot(second) >= 0)) return false;
+    s_want[0] = first;
+    s_want[1] = second;
     xSemaphoreTake(s_prep_done, 0);
     xTaskNotifyGive(s_prep_task);
     return true;
@@ -715,6 +771,7 @@ static bool present(app_ctx_t* ctx, app_redraw_t redraw) {
     if (redraw == APP_REDRAW_NONE || redraw == APP_REDRAW_DONE) return true;
     int64_t start = esp_timer_get_time();
     if (redraw == APP_REDRAW_PAGE || redraw == APP_REDRAW_FULL) render(ctx, ctx->fb);
+    s_scanning = true;  // 先于 kick：反方向预渲染要看到扫描已开始。/ Before the kick so the opposite prerender sees the scan.
     bool prep = kick_prep();
     int64_t drawn = esp_timer_get_time();
     enum EpdDrawError err;
@@ -731,7 +788,16 @@ static bool present(app_ctx_t* ctx, app_redraw_t redraw) {
     }
     else err = update_display_mode(ctx->hl, APP_PAGE_REFRESH_MODE);
     int64_t displayed = esp_timer_get_time();
+    s_scanning = false;
     if (prep) xSemaphoreTake(s_prep_done, portMAX_DELAY);
+    if (s_turn_pending) {
+        s_turn_pending = false;
+        s_turn_cur.draw_ms = (uint32_t)((drawn - start) / 1000);
+        s_turn_cur.scan_ms = (uint32_t)((displayed - drawn) / 1000);
+        s_turn_cur.join_ms = (uint32_t)((esp_timer_get_time() - displayed) / 1000);
+        s_turn_cur.full = (redraw == APP_REDRAW_FULL || s_full) ? 1 : 0;
+        if (s_turn_log_n < TURN_LOG_CAP) s_turn_log[s_turn_log_n++] = s_turn_cur;
+    }
     if (redraw == APP_REDRAW_AREA && s_mode == MODE_DU && !s_full) {
         s_du_area = s_du_count ? ui_rect_union(s_du_area, s_area) : s_area;
         ++s_du_count;
@@ -748,11 +814,16 @@ static bool present(app_ctx_t* ctx, app_redraw_t redraw) {
 static app_redraw_t paint_reading(app_ctx_t* ctx, enum EpdDrawMode mode) {
     int64_t started = esp_timer_get_time();
     lock_draw();
-    bool cached = !s_toolbar && !s_clear_confirm && s_next_fb && s_next_page == (int)s_page;
+    int hit = (!s_toolbar && !s_clear_confirm) ? find_slot((int)s_page) : -1;
+    bool cached = hit >= 0;
     if (cached)
-        memcpy(ctx->fb, s_next_fb, fb_bytes());
+        memcpy(ctx->fb, s_slot_fb[hit], fb_bytes());
     else draw_reader(ctx->fb, s_page);
     unlock_draw();
+    if (s_turn_pending) {
+        s_turn_cur.hit = cached;
+        s_turn_cur.paint_ms = (uint32_t)((esp_timer_get_time() - started) / 1000);
+    }
     ESP_LOGI(TAG, "paint cached=%d ms=%lld", cached, (esp_timer_get_time() - started) / 1000);
     s_area = reader_area();
     s_reader_split = true;
@@ -777,7 +848,7 @@ static app_redraw_t open_image(app_ctx_t* ctx, size_t block_index) {
         invalidate_prep();
         loading_detail(ctx, "正在加载图片…", "加载后可返回原阅读位置");
         lock_draw();
-        free(s_next_fb); s_next_fb = NULL;
+        free_slots();
         esp_err_t err = book_chapter_load_image(s_chapter, block->image_src, &s_image_pixels, &s_image_width, &s_image_height);
         unlock_draw();
         ensure_prep();
@@ -904,7 +975,7 @@ static bool open_book(app_ctx_t* ctx, const char* path) {
     }
     loading_detail(ctx, "正在解析图书…", "大书需要更多时间，请稍候");
     // 持绘制锁释放下一页缓存，降低解析峰值。/ Release the next-page buffer under the drawing lock to reduce parsing peaks.
-    lock_draw(); free(s_next_fb); s_next_fb = NULL; unlock_draw();
+    lock_draw(); free_slots(); unlock_draw();
     int64_t open_started = esp_timer_get_time();
     esp_err_t err = book_open(path);
     int64_t source_ms = (esp_timer_get_time() - open_started) / 1000;
@@ -1158,6 +1229,7 @@ static void sensor_set(app_ctx_t* ctx, bool on) {
 }
 static app_redraw_t turn_page(app_ctx_t* ctx, int dir) {
     if (!s_text || s_clear_confirm) return APP_REDRAW_NONE;
+    int64_t turn_t0 = esp_timer_get_time();
     if (dir > 0 && s_page + 1 >= book_layout_page_count() && !book_layout_complete()) {
         lock_draw();
         invalidate_prep();
@@ -1178,6 +1250,10 @@ static app_redraw_t turn_page(app_ctx_t* ctx, int dir) {
     if (!changed) { s_view = s_text ? TOC : SHELF; ctx->leaf = s_text ? s_chapter / BOOK_TOC_ROWS : 0; return APP_REDRAW_PAGE; }
     s_toolbar = false;
     s_last_turn_ms = ctx->now_ms;
+    s_turn_dir = dir;
+    s_turn_cur = (turn_rec_t){ .t0_us = turn_t0, .page = (uint16_t)s_page, .dir = (int8_t)dir, .press = s_press_turned };
+    s_turn_cur.to_paint_ms = (uint32_t)((esp_timer_get_time() - turn_t0) / 1000);
+    s_turn_pending = true;
 #if APP_GC16_EVERY > 0
     s_full = (++s_turns % APP_GC16_EVERY) == 0;
 #else
@@ -1426,8 +1502,7 @@ static void book_on_exit(app_ctx_t* ctx) {
     s_shelf_capacity = 0;
     s_count = s_visible_count = 0;
     if (s_prep_task) { vTaskDelete(s_prep_task); s_prep_task = NULL; }
-    free(s_next_fb);
-    s_next_fb = NULL;
+    free_slots();
     if (s_prep_done) { vSemaphoreDelete(s_prep_done); s_prep_done = NULL; }
     if (s_draw_lock) { vSemaphoreDelete(s_draw_lock); s_draw_lock = NULL; }
 }
@@ -1524,10 +1599,35 @@ static app_redraw_t paint_control(app_ctx_t* ctx, EpdRect rect) {
     s_mode = MODE_DU;
     return APP_REDRAW_AREA;
 }
+// 阅读正文左右两侧（与点按翻页同一分区）按下即翻页；插图、工具栏、确认框等情况仍按原逻辑。
+// Turn on press in the left/right body zones (same split as tap turns); images, toolbar and dialogs keep the old flow.
+static int press_turn_dir(uint16_t x, uint16_t y) {
+    if (s_view != READING || !s_text || s_toolbar || s_image_open || s_clear_confirm || s_resume_path[0] || s_scan_pending)
+        return 0;
+    if (!ui_rect_hit(body_rect(), x, y)) return 0;
+    int dir = x < UI_LOCK_WIDTH * 3 / 10 ? -1 : (x >= UI_LOCK_WIDTH * 7 / 10 ? 1 : 0);
+    if (!dir) return 0;
+    lock_draw();
+    size_t block = book_layout_image_at(s_page, body_rect(), x, y, NULL);
+    unlock_draw();
+    return block == SIZE_MAX ? dir : 0;
+}
 static app_redraw_t gesture_event(app_ctx_t* ctx, const ui_gesture_event_t* ev) {
     if (s_image_open) {
         s_pressed_control = -1;
         return ev->type == UI_GESTURE_TAP ? close_image() : APP_REDRAW_NONE;
+    }
+    if (ev->type == UI_GESTURE_PRESS) {
+        s_press_turned = false;
+        int dir = press_turn_dir(ev->x0, ev->y0);
+        if (dir) {
+            s_press_turned = true;
+            s_pressed_control = -1;
+            return turn_page(ctx, dir);
+        }
+    } else if (s_press_turned) {
+        // 同一次触摸的抬手、滑动、长按都已由按下处理过。/ Release, swipe and long press of this touch were handled on press.
+        return APP_REDRAW_NONE;
     }
     EpdRect start_rect = {0}, end_rect = {0};
     int start = control_at(ctx, ev->x0, ev->y0, &start_rect);
@@ -1620,8 +1720,26 @@ static app_redraw_t on_key_long(app_ctx_t* ctx, int key) {
     ctx->request_menu = true;
     return APP_REDRAW_NONE;
 }
+static void flush_turn_log(void) {
+    if (!s_turn_log_n) return;
+    FILE* f = fopen("/sdcard/arcana_turns.csv", "a");
+    if (f) {
+        // 列：时间、页、方向、按下触发、命中缓存、整屏、翻页逻辑、取页、绘制、扫描、等待预渲染（ms）
+        // Columns: time, page, dir, press, cache hit, full, turn logic, paint, draw, scan, prep join (ms)
+        for (int i = 0; i < s_turn_log_n; ++i) {
+            const turn_rec_t* r = &s_turn_log[i];
+            fprintf(f, "%lld,%u,%d,%u,%u,%u,%lu,%lu,%lu,%lu,%lu\n", (long long)(r->t0_us / 1000), (unsigned)r->page, r->dir,
+                    (unsigned)r->press, (unsigned)r->hit, (unsigned)r->full, (unsigned long)r->to_paint_ms,
+                    (unsigned long)r->paint_ms, (unsigned long)r->draw_ms, (unsigned long)r->scan_ms, (unsigned long)r->join_ms);
+        }
+        fclose(f);
+    }
+    s_turn_log_n = 0;
+}
 static app_redraw_t on_tick(app_ctx_t* ctx) {
     if (ctx->consumed) return APP_REDRAW_NONE;
+    // 停翻 3 秒或缓冲快满时写卡，不在翻页当下做 I/O。/ Write after 3 s without turns or when nearly full; never during a turn.
+    if (s_turn_log_n && (s_turn_log_n >= TURN_LOG_CAP - 4 || ctx->now_ms - s_last_turn_ms > 3000)) flush_turn_log();
     if (s_save_failed && ctx->now_ms - s_save_retry_ms >= 15000) {
         s_save_retry_ms = ctx->now_ms;
         bool failed = s_save_failed;

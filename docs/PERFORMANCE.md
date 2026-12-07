@@ -74,3 +74,20 @@
 ## 7. 授权注意
 
 只借鉴思路，代码自己写。确需移植时只取许可兼容的：CrossMux / RickyOS 旧版 / CrossLink（MIT）、Pico Page（GPL-3.0）、if-ink OS、TreaderOS、Glint、XH View OS（Apache-2.0）、ThingsOS（Apache-2.0，epdiy 改动 LGPL-3.0）。**不可移植**：CPYOS（非商业自定许可）、kiikoread rc93 之后标注 `LicenseRef-Kiikoread-Personal-Study` 的文件。
+
+## 8. 进度
+
+### A 档（2026-12-07，已编译通过，未上真机）
+
+| # | 状态 | 实现位置 |
+|---|---|---|
+| A1 按下即翻页 | ✅ 阅读正文左 30% / 右 30% 按下即翻页；同一次触摸的抬手、滑动、长按不再重复处理；插图、工具栏、确认框照旧 | `main/apps/app_book.c` `press_turn_dir()`、`gesture_event()` |
+| A2 双向预渲染 | ✅ 两个预渲染槽按页号命中；翻页方向的相邻页与推屏并行画，反方向的在推屏结束并静候 400 ms 后再画 | `prep_task()`、`prep_one()`、`kick_prep()`、`paint_reading()` |
+| A3 推屏时不画反方向页 | ✅ 由 `s_scanning` 标记控制 | `present()` |
+| A4 电轨保持 | ✅ 8 s → 30 s；PMIC 关断改非阻塞**未做**（涉及上电时序，需真机验证） | `main/display.c` |
+| A5 杂事后移 | 底包已有：进度每 8 页才写卡，页脚单独差分刷 | `turn_page()` |
+| A6 翻页计时器 | ✅ 每次翻页记录：页、方向、是否按下触发、是否命中缓存、是否整屏、各段耗时；停翻 3 秒后追加写到 TF 卡 `/sdcard/arcana_turns.csv` | `flush_turn_log()` |
+
+CSV 列：时间 ms、页、方向、按下触发、命中缓存、整屏、翻页逻辑、取页、绘制、扫描、等待预渲染（后 5 项单位 ms）。
+
+真机验证时看：命中缓存列在前翻、后翻都应接近 1；按下触发的翻页「翻页逻辑 + 取页」应在 15 ms 内；「取页」若偶尔很大，说明撞上了反方向预渲染，需要调整 400 ms 的静候时间。
