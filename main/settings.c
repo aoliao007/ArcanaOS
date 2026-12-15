@@ -25,6 +25,8 @@
 #define NVS_KEY_PICKUP "pickup"
 #define NVS_KEY_BOOK_PX "bk_px"
 #define NVS_KEY_BOOK_SHAKE "bk_shake"
+#define NVS_KEY_FULL_EVERY "full_n"
+#define NVS_KEY_NIGHT "night"
 #define FONT_PATH_MAX 160
 
 static app_sleep_mode_t s_sleep = APP_SLEEP_OFF;
@@ -34,6 +36,9 @@ static uint8_t s_last_boot;
 static bool s_pickup_wake;
 static uint8_t s_book_px = 48;
 static bool s_book_shake;
+// ArcanaOS：全刷间隔（0 = 不自动全刷），夜读模式。/ ArcanaOS: full-refresh interval (0 = never), night mode.
+static uint8_t s_full_every = 14;
+static bool s_night;
 
 static uint8_t valid_book_px(uint8_t px) {
     return px >= 36 && px <= 72 && (px - 36) % 4 == 0 ? px : 48;
@@ -69,6 +74,9 @@ void app_settings_init(void) {
     uint8_t book_px = 48, book_shake = 0;
     if (nvs_get_u8(h, NVS_KEY_BOOK_PX, &book_px) == ESP_OK) s_book_px = valid_book_px(book_px);
     if (nvs_get_u8(h, NVS_KEY_BOOK_SHAKE, &book_shake) == ESP_OK) s_book_shake = book_shake != 0;
+    uint8_t full_n = 14, night = 0;
+    if (nvs_get_u8(h, NVS_KEY_FULL_EVERY, &full_n) == ESP_OK && full_n <= 100) s_full_every = full_n;
+    if (nvs_get_u8(h, NVS_KEY_NIGHT, &night) == ESP_OK) s_night = night != 0;
     nvs_close(h);
     ESP_LOGI(
         TAG, "sleep mode %s, font %s",
@@ -171,4 +179,25 @@ void app_settings_set_book_shake(bool on) {
     if (s_book_shake == on) return;
     s_book_shake = on;
     nvs_put_u8(NVS_KEY_BOOK_SHAKE, on ? 1 : 0);
+}
+
+uint8_t app_settings_full_every(void) {
+    return s_full_every;
+}
+
+void app_settings_set_full_every(uint8_t n) {
+    if (n > 100) n = 100;
+    if (s_full_every == n) return;
+    s_full_every = n;
+    nvs_put_u8(NVS_KEY_FULL_EVERY, n);
+}
+
+bool app_settings_night(void) {
+    return s_night;
+}
+
+void app_settings_set_night(bool on) {
+    if (s_night == on) return;
+    s_night = on;
+    nvs_put_u8(NVS_KEY_NIGHT, on ? 1 : 0);
 }

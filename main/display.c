@@ -9,6 +9,7 @@
  */
 
 #include "display.h"
+#include "settings.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -63,6 +64,22 @@ static void use_scan_for(const EpdWaveform* waveform, enum EpdDrawMode mode) {
 // Soft (DU/GL16) updates since the last GC16.
 static int s_soft_refreshes;
 
+// ArcanaOS P7 夜读：推屏前把整个前缓冲取反、推完再取回，页面绘制代码不用改。
+// back_fb 记录的是面板上真实的（取反后的）内容，所以差分始终正确。必须整屏取反：
+// epdiy 会把区域按 32 像素列对齐放大，只反转区域会让对齐边上的像素被推成错误颜色。
+// 「铺白」刷新不取反（s_flip_hold），保证 from_white 系列「面板是白的」这一前提成立。
+// ArcanaOS P7 night mode: invert the whole front buffer before a push and restore it after,
+// so page drawing code is unchanged. back_fb records the real (inverted) panel contents, so
+// diffs stay correct. Invert the whole buffer: epdiy widens areas to 32-pixel columns, and a
+// partial inversion would drive those margin pixels to the wrong colour. Wipe-to-white
+// pushes are not inverted (s_flip_hold) so the from_white paths keep their "panel is white" premise.
+static bool s_flip_hold;
+static void night_flip(EpdiyHighlevelState* hl) {
+    uint32_t* p = (uint32_t*)hl->front_fb;
+    const size_t words = (size_t)epd_width() * epd_height() / 2 / 4;
+    for (size_t i = 0; i < words; ++i) p[i] = ~p[i];
+}
+
 // 所有按 fb 刷屏的出口都经这里。GL16 必须全像素（白底补 1 帧靠它打到）。
 // 差分刷攒够 APP_GC16_EVERY 次就把这一次升为全像素 GC16：区域、fb 都不变，只换模式，
 // 屏上内容仍由 fb 决定，不会丢；全像素是为了让未变化像素也过一遍 LUT，否则压不掉灰底。
@@ -81,18 +98,24 @@ static enum EpdDrawError hl_update(
     if (waveform != &E0470_FOLLOW_WAVEFORM) {
         if ((mode & 0xF) == MODE_GC16) {
             s_soft_refreshes = 0;
-        } else if (APP_GC16_EVERY > 0 && ++s_soft_refreshes >= APP_GC16_EVERY) {
+        } else if (app_settings_full_every() > 0 && ++s_soft_refreshes >= app_settings_full_every()) {
             s_soft_refreshes = 0;
             mode = (enum EpdDrawMode)((mode & ~0xF) | MODE_GC16);
             full = true;
-            ESP_LOGI(TAG, "promote to GC16 after %d soft refreshes", APP_GC16_EVERY);
+            ESP_LOGI(TAG, "promote to GC16 after %d soft refreshes", app_settings_full_every());
         }
     }
+    const bool flip = app_settings_night() && !s_flip_hold;
+    if (flip) night_flip(hl);
+    enum EpdDrawError result;
     if (area != NULL) {
-        return full ? epd_hl_update_area_full(hl, mode, 25, *area)
-                    : epd_hl_update_area(hl, mode, 25, *area);
+        result = full ? epd_hl_update_area_full(hl, mode, 25, *area)
+                      : epd_hl_update_area(hl, mode, 25, *area);
+    } else {
+        result = full ? epd_hl_update_screen_full(hl, mode, 25) : epd_hl_update_screen(hl, mode, 25);
     }
-    return full ? epd_hl_update_screen_full(hl, mode, 25) : epd_hl_update_screen(hl, mode, 25);
+    if (flip) night_flip(hl);
+    return result;
 }
 
 enum EpdDrawError update_display_mode(
@@ -124,7 +147,10 @@ enum EpdDrawError update_display_from_white(EpdiyHighlevelState* hl) {
 
 enum EpdDrawError update_display_white(EpdiyHighlevelState* hl) {
     epd_hl_set_all_white(hl);
-    return update_display_full(hl);
+    s_flip_hold = true;  // 铺白就是真白，夜读也不取反。/ Wipe-to-white is truly white, even at night.
+    enum EpdDrawError result = update_display_full(hl);
+    s_flip_hold = false;
+    return result;
 }
 
 static bool s_white_exit;
@@ -180,8 +206,28 @@ static int s_pclk_mhz = DISPLAY_PCLK_DEFAULT_MHZ;
 
 int display_pclk_mhz(void) { return s_pclk_mhz; }
 
+// ArcanaOS P2：欠载后降到安全频率，连续若干次刷新都正常就试着恢复默认频率；
+// 恢复后又欠载，下次需要的正常次数翻倍（上限 480），避免来回抖动。
+// ArcanaOS P2: after an underrun drop to the safe clock, then try the default again after a run
+// of clean refreshes; each repeat underrun doubles the run needed (capped at 480) to avoid flapping.
+static int s_clean_refreshes;
+static int s_restore_after = 30;
+static bool s_after_restore;
+
 void guard_draw_result(EpdiyHighlevelState* hl, enum EpdDrawError result) {
-    if (!(result & EPD_DRAW_EMPTY_LINE_QUEUE)) return;
+    if (!(result & EPD_DRAW_EMPTY_LINE_QUEUE)) {
+        if (s_pclk_mhz != DISPLAY_PCLK_DEFAULT_MHZ && ++s_clean_refreshes >= s_restore_after) {
+            s_clean_refreshes = 0;
+            s_pclk_mhz = DISPLAY_PCLK_DEFAULT_MHZ;
+            read_pico_epd_set_pclk(DISPLAY_PCLK_DEFAULT_MHZ);
+            s_after_restore = true;
+            ESP_LOGI(TAG, "pclk restored to %d MHz", DISPLAY_PCLK_DEFAULT_MHZ);
+        }
+        return;
+    }
+    if (s_after_restore && s_restore_after < 480) s_restore_after *= 2;
+    s_after_restore = false;
+    s_clean_refreshes = 0;
     s_pclk_mhz = DISPLAY_PCLK_SAFE_MHZ;
     read_pico_epd_set_pclk(DISPLAY_PCLK_SAFE_MHZ);
     use_scan_for(&E0470_WAVEFORM, MODE_GC16);

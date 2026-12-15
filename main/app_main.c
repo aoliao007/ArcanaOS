@@ -14,6 +14,7 @@
 #include "app_loop.h"
 #include "app_registry.h"
 #include "arcana_boot.h"
+#include "arcana_crash.h"
 #include "display.h"
 #include "epd_highlevel.h"
 #include "epdiy.h"
@@ -101,6 +102,8 @@ void app_main(void) {
     // 屏幕和触摸都起来了，才算这个版本健康，取消回滚。
     // Display and touch are up: this image is healthy, cancel rollback.
     arcana_boot_mark_healthy();
+    // 上一次若是异常重启，留下记录等 TF 卡挂载后写出。/ If the last reset was abnormal, keep a record to write once the card mounts.
+    arcana_crash_capture();
 
     app_loop_run(&(app_loop_config_t){
         .hl = &hl,

@@ -45,3 +45,10 @@ void app_settings_set_book_px(uint8_t px);
 bool app_settings_book_shake(void);
 /// 保存实验性晃动翻页开关。/ Persist the experimental shake page-turn switch.
 void app_settings_set_book_shake(bool on);
+/// ArcanaOS：差分刷多少次后自动整屏全刷，0 = 不自动全刷，默认 14。
+/// / ArcanaOS: soft updates before an automatic full refresh; 0 = never; default 14.
+uint8_t app_settings_full_every(void);
+void app_settings_set_full_every(uint8_t n);
+/// ArcanaOS：夜读模式（黑底白字），默认关。/ ArcanaOS: night mode (white on black), off by default.
+bool app_settings_night(void);
+void app_settings_set_night(bool on);

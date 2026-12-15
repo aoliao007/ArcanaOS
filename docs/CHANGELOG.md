@@ -3,6 +3,13 @@
 按日期和作者简述对用户可见的功能变化；详细实现历史见 Git。使用方法见 [README](../README.md)。
 User-visible changes by date and author; Git retains implementation history. See [README](../README.md) for usage.
 
+## ArcanaOS 0.1.0-dev 更新（2026-12-15）
+
+- 新增「秘典设置」页：全刷间隔（6 / 14 / 30 / 70 次或不自动全刷）、夜读模式（黑底白字）、字体与睡眠入口。首页「设置」直接进入。
+  New settings page: full-refresh interval, night mode, font and sleep entries; the home "设置" tile opens it.
+- 屏幕数据欠载降频后会自动恢复默认频率。/ The panel clock now recovers after an underrun fallback.
+- 异常重启后，把原因和崩溃摘要写到 TF 卡 `arcana/crash.log`，方便反馈。/ After an abnormal reset, the reason and crash summary are written to `arcana/crash.log` on the TF card.
+
 ## ArcanaOS 0.1.0-dev（2026-12-05）
 
 - 开机后先进入「秘典书房」首页：电量百分比、上次读的书与进度，点卡片直接回到上次读到的位置；书架、传书、设置一键直达。

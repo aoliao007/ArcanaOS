@@ -10,6 +10,7 @@
 #include "app_registry.h"
 
 extern const app_desc_t arcana_home;
+extern const app_desc_t arcana_settings;
 extern const app_desc_t app_home;
 extern const app_desc_t app_refresh;
 extern const app_desc_t app_reading;
@@ -31,6 +32,7 @@ extern const app_desc_t app_transfer;
 static const app_desc_t* const s_apps[] = {
     &arcana_home,
     &app_book,
+    &arcana_settings,
     &app_transfer,
     &app_font_pick,
     &app_sleep,

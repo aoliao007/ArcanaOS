@@ -1254,11 +1254,8 @@ static app_redraw_t turn_page(app_ctx_t* ctx, int dir) {
     s_turn_cur = (turn_rec_t){ .t0_us = turn_t0, .page = (uint16_t)s_page, .dir = (int8_t)dir, .press = s_press_turned };
     s_turn_cur.to_paint_ms = (uint32_t)((esp_timer_get_time() - turn_t0) / 1000);
     s_turn_pending = true;
-#if APP_GC16_EVERY > 0
-    s_full = (++s_turns % APP_GC16_EVERY) == 0;
-#else
-    s_full = false;
-#endif
+    // ArcanaOS P4：全刷间隔由设置决定，0 = 不自动全刷。/ ArcanaOS P4: interval from settings; 0 = never.
+    s_full = app_settings_full_every() > 0 && (++s_turns % app_settings_full_every()) == 0;
     if (s_unsaved < 8) ++s_unsaved;
     if (s_unsaved >= 8 && !s_save_failed) save_progress();
     ESP_LOGI(TAG, "turn chapter=%u page=%u/%u pct=%u", (unsigned)s_chapter, (unsigned)s_page + 1, (unsigned)book_layout_page_count(), percent(s_page));

@@ -157,7 +157,7 @@ void arcana_home_draw(uint8_t* fb, const arcana_home_model_t* m) {
     draw_tile(fb, ARCANA_HOME_HIT_SHELF, ARCANA_ICON_BOOK, "书架", "全部书卷", m->pressed == ARCANA_HOME_HIT_SHELF, false);
     draw_tile(fb, ARCANA_HOME_HIT_TRANSFER, ARCANA_ICON_SCROLL, "传书", "Wi-Fi 网页上传", m->pressed == ARCANA_HOME_HIT_TRANSFER, false);
     draw_tile(fb, ARCANA_HOME_HIT_SYNC, ARCANA_ICON_ASTROLABE, "星盘同步", "即将开启", m->pressed == ARCANA_HOME_HIT_SYNC, true);
-    draw_tile(fb, ARCANA_HOME_HIT_SETTINGS, ARCANA_ICON_KEY, "设置", "字体 · 睡眠 · 更多", m->pressed == ARCANA_HOME_HIT_SETTINGS, false);
+    draw_tile(fb, ARCANA_HOME_HIT_SETTINGS, ARCANA_ICON_KEY, "设置", "全刷 · 夜读 · 字体", m->pressed == ARCANA_HOME_HIT_SETTINGS, false);
 
     int mi = m->motto;
     if (mi < 0) mi = 0;

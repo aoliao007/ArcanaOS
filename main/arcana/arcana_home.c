@@ -20,6 +20,7 @@
 #include <sys/stat.h>
 
 #include "app.h"
+#include "arcana_crash.h"
 #include "arcana_home_view.h"
 #include "book_progress.h"
 #include "book_store.h"
@@ -29,6 +30,7 @@
 
 extern const app_desc_t app_book;
 extern const app_desc_t app_transfer;
+extern const app_desc_t arcana_settings;
 void app_book_request_direct_resume(void);
 
 static arcana_home_model_t s_model;
@@ -99,7 +101,7 @@ static app_redraw_t open_hit(app_ctx_t* ctx, arcana_home_hit_t hit) {
             ctx->request_app = &app_transfer;
             break;
         case ARCANA_HOME_HIT_SETTINGS:
-            ctx->request_menu = true;
+            ctx->request_app = &arcana_settings;
             break;
         default:
             break;  // 同步尚未开放。/ Sync is not available yet.
@@ -130,6 +132,17 @@ static app_redraw_t on_gesture(app_ctx_t* ctx, const ui_gesture_event_t* ev) {
     }
 }
 
+static app_redraw_t on_tick(app_ctx_t* ctx) {
+    // 每 2 秒试一次把崩溃记录写卡，写完就不再试。/ Try the crash record every 2 s until written.
+    static int64_t last_ms;
+    static bool done;
+    if (!done && ctx->now_ms - last_ms >= 2000) {
+        last_ms = ctx->now_ms;
+        done = arcana_crash_flush();
+    }
+    return APP_REDRAW_NONE;
+}
+
 static app_redraw_t on_key(app_ctx_t* ctx, int key) {
     (void)key;
     // KEY1：继续阅读。/ KEY1: continue reading.
@@ -144,4 +157,5 @@ const app_desc_t arcana_home = {
     .render = render,
     .on_gesture = on_gesture,
     .on_key = on_key,
+    .on_tick = on_tick,
 };

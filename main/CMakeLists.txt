@@ -18,6 +18,7 @@ set(main_requires
     esp_driver_usb_serial_jtag
     esp_app_format
     app_update
+    espcoredump
 )
 idf_component_register(
     SRCS
@@ -65,7 +66,9 @@ idf_component_register(
         "arcana/arcana_home_view.c"
         "arcana/arcana_reader_view.c"
         "arcana/arcana_home.c"
+        "arcana/arcana_settings.c"
         "arcana/arcana_boot.c"
+        "arcana/arcana_crash.c"
         "factory/pmu_selftest.c"
         "factory/vcom_setup.c"
     REQUIRES ${main_requires}
