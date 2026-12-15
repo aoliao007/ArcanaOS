@@ -12,7 +12,7 @@ Preview the UI without a device: the firmware's **real drawing code** (`main/ui`
 ## 用法 / Usage
 
 ```sh
-tools/sim/demo.sh build/sim/demo      # 截图 + MP4 + GIF / screenshots + MP4 + GIF
+tools/sim/demo.sh build-sim/demo      # 截图 + MP4 + GIF / screenshots + MP4 + GIF
 ```
 
 | 文件 / File | 作用 / Role |
