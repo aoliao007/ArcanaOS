@@ -38,7 +38,7 @@ static arcana_home_model_t sample_home(void) {
 }
 
 int main(int argc, char** argv) {
-    g_out = argc > 1 ? argv[1] : "build/sim";
+    g_out = argc > 1 ? argv[1] : "build-sim";
     g_fb = sim_fb_new();
     if (sim_font_init(argc > 2 ? argv[2] : NULL) != 0) { puts("font init failed"); return 1; }
 

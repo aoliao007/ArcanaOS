@@ -39,7 +39,7 @@ static void invert(uint8_t* fb) {
 }
 
 int main(int argc, char** argv) {
-    const char* out = argc > 1 ? argv[1] : "build/sim";
+    const char* out = argc > 1 ? argv[1] : "build-sim";
     uint8_t* fb = sim_fb_new();
     if (sim_font_init(argc > 2 ? argv[2] : NULL) != 0) { puts("font init failed"); return 1; }
 

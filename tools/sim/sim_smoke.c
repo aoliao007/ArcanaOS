@@ -9,5 +9,5 @@ int main(int argc, char** argv) {
     y = ui_draw_row(fb, y, "电量", "87%");
     y = ui_draw_row(fb, y, "版本", "0.1.0-dev");
     ui_draw_button(fb, ui_bar_rect(0, 2), "继续阅读", false);
-    return sim_fb_save_pgm(fb, "build/sim/smoke.pgm");
+    return sim_fb_save_pgm(fb, "build-sim/smoke.pgm");
 }
